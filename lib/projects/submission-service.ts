@@ -30,6 +30,7 @@ import {
 } from "@/lib/projects/query";
 import { applyTeammateChanges } from "@/lib/projects/teammates";
 import { setProjectTracks } from "@/lib/projects/project-tracks";
+import { findInvalidProjectLink } from "@/lib/projects/link-validation";
 
 const projectWriteSchema = z.object({
   projectId: z.string().uuid().optional(),
@@ -898,6 +899,27 @@ export async function saveProjectSubmission(
   // the locked fields only apply once the saved project is submitted.
   const resultingSubmitted = submitted ?? !existingProjectIsDraft;
   const staysDraft = mode === "update" && !resultingSubmitted;
+
+  // Links become clickable hrefs once a project is submitted, so they must be
+  // http(s) by then. Publishing ({ projectId, submitted }) may send no links,
+  // so the stored ones are checked too. Drafts are not checked: autosave runs
+  // while a link is still being typed.
+  if (resultingSubmitted) {
+    const isPublishing = submitted === true;
+    const invalidLink = findInvalidProjectLink({
+      projectUrl:
+        input.projectUrl ??
+        (isPublishing ? existingLegacySubmissionFields?.project_url : undefined),
+      videoUrl:
+        input.videoUrl ??
+        (isPublishing ? existingLegacySubmissionFields?.video_url : undefined),
+      extraProjectUrls: input.extraProjectUrls,
+      extraVideoUrls: input.extraVideoUrls,
+    });
+    if (invalidLink) {
+      return { error: invalidLink.message, status: 400 as const };
+    }
+  }
 
   const lockedFieldErrors: string[] = [];
   const finalProjectName =

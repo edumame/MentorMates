@@ -1,5 +1,7 @@
 import {
   buildScoresPayload,
+  findUnscoredCriteria,
+  isCriterionUnscored,
   getDefaultScores,
   getScoreSaveErrorMessage,
 } from "./scoring-defaults";
@@ -122,5 +124,31 @@ describe("Yes/No (0..1) criteria in the scoring form payload", () => {
     expect(buildScoresPayload([yesNo], { yn: 0 })).toEqual({ yn: 0 });
     expect(buildScoresPayload([yesNo], { yn: "0" })).toEqual({ yn: 0 });
     expect(buildScoresPayload([yesNo], { yn: 1 })).toEqual({ yn: 1 });
+  });
+});
+
+describe("unscored criteria", () => {
+  const numeric = { id: "impact", name: "Impact", description: "", type: "numeric" as const, weight: 1, min: 1, max: 10 };
+  const untyped = { id: "polish", name: "Polish", description: "", weight: 1, min: 1, max: 10 };
+  const choice = { id: "stage", name: "Stage", description: "", type: "multiplechoice" as const, weight: 1, options: ["a", "b"] };
+
+  it("treats numeric criteria as unscored until the judge sets them", () => {
+    expect(isCriterionUnscored(numeric, new Set(), false)).toBe(true);
+    expect(isCriterionUnscored(untyped, new Set(), false)).toBe(true);
+    expect(isCriterionUnscored(numeric, new Set(["impact"]), false)).toBe(false);
+  });
+
+  it("never flags criteria of a saved evaluation or multiple-choice ones", () => {
+    expect(isCriterionUnscored(numeric, new Set(), true)).toBe(false);
+    expect(isCriterionUnscored(choice, new Set(), false)).toBe(false);
+  });
+
+  it("lists what is still missing, in rubric order", () => {
+    const criteria = [numeric, choice, untyped];
+    expect(findUnscoredCriteria(criteria, new Set(), false).map((c) => c.id)).toEqual(["impact", "polish"]);
+    expect(findUnscoredCriteria(criteria, new Set(["impact"]), false).map((c) => c.id)).toEqual(["polish"]);
+    expect(findUnscoredCriteria(criteria, new Set(["impact", "polish"]), false)).toEqual([]);
+    expect(findUnscoredCriteria(criteria, new Set(), true)).toEqual([]);
+    expect(findUnscoredCriteria([], new Set(), false)).toEqual([]);
   });
 });

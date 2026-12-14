@@ -1,5 +1,6 @@
 "use client";
 
+import { findInvalidProjectLink } from "@/lib/projects/link-validation";
 import { ProjectSaveStatus } from "./components/ProjectSaveStatus";
 import { SoloSubmissionConfirmation, needsSoloConfirmation } from "./components/SoloSubmissionConfirmation";
 
@@ -954,6 +955,18 @@ export default function DraftProjectSubmissionFormSinglePage({
   const handlePublish = async (options?: { skipSoloConfirm?: boolean }) => {
     if (isUploading) {
       toast({ title: "Upload in progress", description: "Wait for your files to finish uploading before publishing." });
+      return;
+    }
+    // Checked before the teammate prompt and before saving: a published
+    // project's links are shown as clickable links, so they must be http(s).
+    const invalidLink = findInvalidProjectLink({
+      projectUrl: formData.project_url,
+      videoUrl: formData.video_url,
+      extraProjectUrls,
+      extraVideoUrls,
+    });
+    if (invalidLink) {
+      toast({ title: "Check your links", description: invalidLink.message, variant: "destructive" });
       return;
     }
     if (!options?.skipSoloConfirm && needsSoloConfirmation(project.teammates ?? [], participants)) {

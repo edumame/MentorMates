@@ -16,6 +16,8 @@ import {
   buildScoresPayload,
   getDefaultScores,
   getScoreSaveErrorMessage,
+  findUnscoredCriteria,
+  isCriterionUnscored,
 } from "./scoring-defaults";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -85,6 +87,12 @@ export function DefaultScoring({
   const [deleting, setDeleting] = useState(false);
   const [hasExistingScore, setHasExistingScore] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  // Numeric criteria the judge has set in this session. A first evaluation
+  // can't be submitted until each one is chosen, so a rubric left on its
+  // resting minimums is never saved as real scores.
+  const [touchedCriteria, setTouchedCriteria] = useState<ReadonlySet<string>>(new Set());
+  const markCriterionTouched = (criterionId: string) =>
+    setTouchedCriteria((prev) => (prev.has(criterionId) ? prev : new Set(prev).add(criterionId)));
   const { toast } = useToast();
 
   const form = useForm<FormValues>({
@@ -181,6 +189,7 @@ export function DefaultScoring({
           });
         } else {
           setHasExistingScore(false);
+          setTouchedCriteria(new Set());
         }
       } catch (error) {
         console.error("Error fetching data:", error);
@@ -228,6 +237,15 @@ export function DefaultScoring({
   };
 
   const onSubmit = async (values: FormValues) => {
+    const unscored = findUnscoredCriteria(criteria, touchedCriteria, hasExistingScore);
+    if (unscored.length > 0) {
+      toast({
+        title: "Score every criterion first",
+        description: `Still not scored: ${unscored.map((criterion) => criterion.name).join(", ")}.`,
+        variant: "destructive",
+      });
+      return;
+    }
     setSubmitting(true);
     // Only send the current rubric's criteria (the DB rejects stale/unknown keys).
     const scoresPayload = buildScoresPayload(criteria, values.scores);
@@ -318,6 +336,7 @@ export function DefaultScoring({
         finalist_recommendation: false,
       });
       setHasExistingScore(false);
+          setTouchedCriteria(new Set());
       onScoreDeleted?.();
 
       toast({
@@ -391,6 +410,8 @@ export function DefaultScoring({
                     criterion={criterion}
                     value={field.value}
                     onChange={field.onChange}
+                    unset={isCriterionUnscored(criterion, touchedCriteria, hasExistingScore)}
+                    onTouch={() => markCriterionTouched(criterion.id)}
                   />
                 )}
               />

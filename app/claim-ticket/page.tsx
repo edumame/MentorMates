@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Ticket, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 import { User } from "@supabase/supabase-js";
 import { useRedirect } from "@/features/user/authentication/redirect/RedirectProvider";
+import { parseEventDateLocal } from "@/lib/utils/date";
 
 interface TicketInfo {
   id: string;
@@ -180,7 +181,7 @@ export default function ClaimTicketPage() {
                   {ticket.event.event_name}
                 </h3>
                 <p className="text-gray-600">
-                  {new Date(ticket.event.event_date).toLocaleDateString(
+                  {(parseEventDateLocal(ticket.event.event_date) ?? new Date(ticket.event.event_date)).toLocaleDateString(
                     "en-US",
                     {
                       weekday: "long",

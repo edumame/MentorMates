@@ -9,9 +9,16 @@ interface QuestionFactoryProps {
   criterion: ScoringCriterion;
   value: number | string;
   onChange: (value: number | string) => void;
+  /**
+   * True while a judge has not yet chosen a score for this criterion. The
+   * slider still rests on the minimum, but the value reads "Not scored".
+   */
+  unset?: boolean;
+  /** Called when the judge interacts with the control, even without moving it. */
+  onTouch?: () => void;
 }
 
-export function QuestionFactory({ criterion, value, onChange }: QuestionFactoryProps) {
+export function QuestionFactory({ criterion, value, onChange, unset = false, onTouch }: QuestionFactoryProps) {
   // Default to numeric if no type specified
   const questionType = criterion.type || "numeric";
 
@@ -40,17 +47,27 @@ export function QuestionFactory({ criterion, value, onChange }: QuestionFactoryP
             <h3 className="text-lg font-semibold">{criterion.name}</h3>
           </FormLabel>
           <FormControl>
-            <div className="space-y-3">
+            {/* Pressing or focusing-and-keying the slider counts as choosing a
+                score, so a judge can deliberately give the minimum. */}
+            <div
+              className="space-y-3"
+              onPointerDown={() => { onTouch?.(); if (unset) onChange(currentValue); }}
+              onKeyDown={() => { onTouch?.(); if (unset) onChange(currentValue); }}
+            >
               <Slider 
                 value={[currentValue]}
                 min={min}
                 max={max}
                 step={1}
-                onValueChange={(values) => onChange(values[0])}
+                onValueChange={(values) => { onTouch?.(); onChange(values[0]); }}
               />
               <div className="flex justify-between items-center">
                 <span className="text-xs">{min}</span>
-                <span className="text-sm font-medium text-blue-500">{currentValue}</span>
+                {unset ? (
+                  <span className="text-sm font-medium text-amber-700">Not scored</span>
+                ) : (
+                  <span className="text-sm font-medium text-blue-500">{currentValue}</span>
+                )}
                 <span className="text-xs">{max}</span>
               </div>
             </div>

@@ -8,7 +8,14 @@ const mockToast = jest.fn();
 
 jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
 jest.mock("@/lib/hooks/use-toast", () => ({ useToast: () => ({ toast: mockToast }) }));
-jest.mock("./question-types/question-factory", () => ({ QuestionFactory: () => null }));
+// Stand-in for the slider: pressing it is "the judge chose a score".
+jest.mock("./question-types/question-factory", () => ({
+  QuestionFactory: ({ criterion, onTouch, unset }: { criterion: { name: string }; onTouch?: () => void; unset?: boolean }) => (
+    <button type="button" onClick={onTouch}>
+      {`score ${criterion.name}${unset ? " (not scored)" : ""}`}
+    </button>
+  ),
+}));
 
 type QueryResult = { data: unknown; error: unknown };
 type Write = { kind: "insert" | "update" | "delete"; payload?: Record<string, unknown> };
@@ -77,8 +84,14 @@ function queryFor(table: string) {
 const baseProps = { projectId: "p1", eventId: "e1", judgeId: "j1", trackId: "t1" };
 const dashboardProps = { ...baseProps, roundNumber: 1, scoringConfig: roundOneConfig };
 
-const submit = async () => {
-  await userEvent.click(await screen.findByRole("button", { name: "Submit Evaluation" }));
+const submit = async ({ scoreFirst = true }: { scoreFirst?: boolean } = {}) => {
+  const submitButton = await screen.findByRole("button", { name: "Submit Evaluation" });
+  if (scoreFirst) {
+    for (const control of screen.queryAllByRole("button", { name: /\(not scored\)$/ })) {
+      await userEvent.click(control);
+    }
+  }
+  await userEvent.click(submitButton);
   await waitFor(() => expect(mockToast).toHaveBeenCalled());
 };
 
@@ -216,5 +229,45 @@ describe("DefaultScoring round freshness", () => {
     expect(onScoreDeleted).not.toHaveBeenCalled();
     expect(onRoundChanged).toHaveBeenCalledTimes(1);
     expect(eventReads).toBe(1);
+  });
+
+  describe("unscored rubric", () => {
+    it("does not save a first evaluation until every criterion is scored", async () => {
+      const onScoreSaved = jest.fn();
+      render(<DefaultScoring {...dashboardProps} onScoreSaved={onScoreSaved} />);
+
+      await submit({ scoreFirst: false });
+
+      expect(writes).toEqual([]);
+      expect(onScoreSaved).not.toHaveBeenCalled();
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Score every criterion first",
+          description: "Still not scored: Impact.",
+        })
+      );
+    });
+
+    it("saves once the judge has set the criterion, even at its minimum", async () => {
+      render(<DefaultScoring {...dashboardProps} />);
+      expect(await screen.findByRole("button", { name: "score Impact (not scored)" })).toBeInTheDocument();
+
+      await submit();
+
+      expect(screen.getByRole("button", { name: "score Impact" })).toBeInTheDocument();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject({ kind: "insert", payload: { scores: { c1: 1 } } });
+    });
+
+    it("lets a saved evaluation be resubmitted without touching it", async () => {
+      existingScore = { id: "s1", scores: { c1: 5 }, comments: "", finalist_recommendation: false };
+      render(<DefaultScoring {...dashboardProps} />);
+      expect(await screen.findByRole("button", { name: "score Impact" })).toBeInTheDocument();
+
+      await submit({ scoreFirst: false });
+
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject({ kind: "update", payload: { scores: { c1: 5 } } });
+    });
   });
 });

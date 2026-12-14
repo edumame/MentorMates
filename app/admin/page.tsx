@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/lib/hooks/use-toast";
 import { safeExternalHref } from "@/lib/events/approval";
+import { parseEventDateLocal } from "@/lib/utils/date";
 import {
   Loader2,
   Star,
@@ -37,6 +38,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+// Event dates are stored as date-only strings. `new Date("YYYY-MM-DD")` reads
+// them as UTC midnight, which shows the previous day west of UTC.
+const eventDay = (value: string) => parseEventDateLocal(value) ?? new Date(value);
 
 type EventOrganizer = {
   userId: string;
@@ -567,7 +572,7 @@ export default function AdminPage() {
                         {event.event_name}
                       </h3>
                       <p className="text-xs sm:text-sm text-gray-500">
-                        {new Date(event.event_date).toLocaleDateString()} •{" "}
+                        {eventDay(event.event_date).toLocaleDateString()} •{" "}
                         {event.location}
                       </p>
                       <p className="text-xs text-gray-500 truncate mt-1">
@@ -626,7 +631,7 @@ export default function AdminPage() {
                                 Date
                               </label>
                               <p className="text-gray-900 mt-0.5">
-                                {new Date(event.event_date).toLocaleDateString(
+                                {eventDay(event.event_date).toLocaleDateString(
                                   "en-US",
                                   {
                                     weekday: "long",
@@ -1249,9 +1254,7 @@ export default function AdminPage() {
                                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 text-xs sm:text-sm text-gray-500">
                                     <span className="flex items-center gap-1">
                                       <Calendar className="w-3.5 h-3.5" />
-                                      {new Date(
-                                        event.event_date
-                                      ).toLocaleDateString()}
+                                      {eventDay(event.event_date).toLocaleDateString()}
                                     </span>
                                     <span>•</span>
                                     <span>{event.location}</span>
@@ -1308,9 +1311,7 @@ export default function AdminPage() {
                                             Date
                                           </label>
                                           <p className="text-gray-900 mt-0.5">
-                                            {new Date(
-                                              event.event_date
-                                            ).toLocaleDateString("en-US", {
+                                            {eventDay(event.event_date).toLocaleDateString("en-US", {
                                               weekday: "long",
                                               year: "numeric",
                                               month: "long",
