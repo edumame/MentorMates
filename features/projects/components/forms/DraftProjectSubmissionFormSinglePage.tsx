@@ -16,10 +16,6 @@ import {
   Loader2,
   Trash2,
   ExternalLink,
-  ThumbsUp,
-  MessageSquarePlus,
-  Calendar,
-  MoreHorizontal,
 } from "lucide-react";
 import { Session } from "@supabase/supabase-js";
 import { toast } from "@/lib/hooks/use-toast";
@@ -61,7 +57,6 @@ import { getProjectVisibilityDescription } from "@/features/projects/components/
 import {
   buildEffectiveSubmissionFields,
   buildSubmissionFormValues,
-  findMissingRequiredSubmissionField,
   buildSubmissionAnswersPayload,
   normalizeSubmissionValue,
   getSavedUrlRows,
@@ -74,7 +69,8 @@ import type {
   IntakeFormAnswers,
   IntakeFormSchema,
 } from "@/features/intake-forms/types";
-import { CoverImageWithFallback } from "@/features/projects/components/displays/cover-image-with-fallback";
+import { ProjectPreviewCard } from "@/features/projects/components/forms/components/ProjectPreviewCard";
+import { findPublishBlocker } from "@/features/projects/components/forms/utils/publishValidation";
 import {
   ProjectFieldEntriesSection,
   type ProjectFieldEntriesSectionHandle,
@@ -969,24 +965,22 @@ export default function DraftProjectSubmissionFormSinglePage({
       toast({ title: "Check your links", description: invalidLink.message, variant: "destructive" });
       return;
     }
+    // Required fields are checked before the teammate prompt: asking about
+    // teammates is pointless while the form cannot be published.
+    const publishBlocker = findPublishBlocker({
+      projectName: formData.project_name,
+      fields: effectiveSubmissionFields,
+      values: submissionFieldValues,
+    });
+    if (publishBlocker) {
+      toast({ ...publishBlocker, variant: "destructive" });
+      return;
+    }
     if (!options?.skipSoloConfirm && needsSoloConfirmation(project.teammates ?? [], participants)) {
       setShowSoloConfirm(true);
       return;
     }
     setShowSoloConfirm(false);
-    const missingRequiredField = findMissingRequiredSubmissionField(
-      effectiveSubmissionFields,
-      submissionFieldValues
-    );
-
-    if (missingRequiredField) {
-      toast({
-        title: "Missing Information",
-        description: `"${missingRequiredField.label}" is required`,
-        variant: "destructive",
-      });
-      return;
-    }
 
     if (!(await flushSave())) {
       return;
@@ -1124,7 +1118,9 @@ export default function DraftProjectSubmissionFormSinglePage({
 
       {/* Main Content */}
       <div className="mx-auto px-8 py-6 min-h-[800px]">
-        <div className="flex gap-[50px] sm:gap-[85px] items-start justify-between flex-wrap-reverse sm:flex-nowrap">
+        {/* flex-wrap (not wrap-reverse): on mobile the form comes first and
+            the actions and preview follow it. */}
+        <div data-testid="submission-form-layout" className="flex gap-[50px] sm:gap-[85px] items-start justify-between flex-wrap sm:flex-nowrap">
           {/* Left Side - Form */}
           <div className="flex-1 space-y-6">
             <div className="space-y-1">
@@ -1520,81 +1516,20 @@ export default function DraftProjectSubmissionFormSinglePage({
 
               {/* Preview Card */}
               <div className="space-y-3 flex flex-col justify-center">
-                <div className="bg-white border border-[rgba(0,0,0,0.15)] rounded-xl overflow-hidden w-full sm:w-[339px]">
-                  {/* Cover Image */}
-                  <div className="aspect-[339/220] relative">
-                    {formData.cover_image_url ? (
-                      <CoverImageWithFallback
-                        src={formData.cover_image_url}
-                        alt="Cover"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-orange-400 via-blue-500 to-purple-600" />
-                    )}
-                  </div>
-
-                  {/* Content */}
-                  <div className="p-6 space-y-3">
-                    <div className="space-y-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-[22px] font-semibold text-black tracking-[-0.06em] leading-[1.4]">
-                            {formData.project_name || "Relief Map"}
-                          </h3>
-                          <Badge
-                            variant="secondary"
-                            className="bg-white border border-[rgba(0,0,0,0.15)] text-black rounded-full text-sm"
-                          >
-                            <Loader2 className="h-4.5 w-4.5 mr-1" />
-                            Public
-                          </Badge>
-                          <Badge
-                            variant="secondary"
-                            className="bg-white border border-[rgba(0,0,0,0.15)] text-black rounded-full text-sm"
-                          >
-                            Owner
-                          </Badge>
-                        </div>
-                        <p className="text-base text-black line-clamp-2">
-                          {formData.project_description ||
-                            "Join the community and enter weekly raffles for free conference tickets and VIP upgrades, plus free credits for top AI and SaaS tools."}
-                        </p>
-                      </div>
-
-                      {/* Metadata */}
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-1">
-                          <Calendar className="h-5 w-5 text-[#575d65]" />
-                          <span className="text-sm text-[#575d65]">
-                            11 Jan 2025
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <ThumbsUp className="h-5 w-5 text-[#575d65]" />
-                          <span className="text-sm text-[#575d65]">36</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <MessageSquarePlus className="h-5 w-5 text-[#575d65]" />
-                          <span className="text-sm text-[#575d65]">2</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Team & Menu */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center -space-x-2">
-                        {[...Array(Math.min(totalMembers, 4))].map((_, i) => (
-                          <div
-                            key={i}
-                            className="w-10 h-10 rounded-full bg-gray-300 border-2 border-white"
-                          />
-                        ))}
-                      </div>
-                      <MoreHorizontal className="h-6 w-6 text-[#7f7f7f]" />
-                    </div>
-                  </div>
-                </div>
+                <ProjectPreviewCard
+                  projectName={formData.project_name}
+                  projectDescription={formData.project_description}
+                  coverImageUrl={formData.cover_image_url}
+                  memberCount={totalMembers}
+                  statusLabel={
+                    project.submitted === false
+                      ? "Draft"
+                      : isPrivate
+                        ? "Private"
+                        : "Public"
+                  }
+                  date={project.created_at}
+                />
 
                 <button
                   onClick={() =>

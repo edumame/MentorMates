@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import {
+  TRACK_NAME_REQUIRED_MESSAGE,
+  isBlankTrackName,
+  trackDisplayName,
+} from "@/lib/judging/track-name";
 import { NumberInput } from "@/components/ui/number-input";
 import {
   Plus,
@@ -300,7 +305,7 @@ export function TrackEditor({ event, setEvent }: WizardStepProps) {
 
                   <div className="flex-1 min-w-0">
                     <span className="font-semibold text-black text-sm truncate block">
-                      {track.name || "Untitled Track"}
+                      {trackDisplayName(track.name)}
                     </span>
                     <span className="text-xs text-[#7f7f7f]">
                       {track.criteria.length} criteri
@@ -345,8 +350,25 @@ export function TrackEditor({ event, setEvent }: WizardStepProps) {
                             })
                           }
                           placeholder="e.g., Best Overall"
+                          required
+                          aria-label="Track Name"
+                          aria-invalid={isBlankTrackName(track.name)}
+                          aria-describedby={
+                            isBlankTrackName(track.name)
+                              ? `${track.client_id}-name-error`
+                              : undefined
+                          }
                           className="h-10 w-full rounded-xl border border-[rgba(0,0,0,0.15)] bg-white px-3 text-sm outline-none placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF] transition-colors"
                         />
+                        {/* The event cannot be saved with an unnamed track (M7). */}
+                        {isBlankTrackName(track.name) && (
+                          <p
+                            id={`${track.client_id}-name-error`}
+                            className="text-xs text-red-600"
+                          >
+                            {TRACK_NAME_REQUIRED_MESSAGE}
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-gray-500">

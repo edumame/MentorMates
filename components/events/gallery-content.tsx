@@ -136,6 +136,9 @@ export function GalleryContent({
           isLoading={isLoading}
           projectList={filteredProjects}
           projectBoardContext={ProjectBoardContext.EventGallery}
+          // The role being viewed as (an organizer previewing as a participant
+          // gets participant copy), falling back to the membership role.
+          viewerRole={currentRole ?? userRole ?? null}
         />
       )}
 

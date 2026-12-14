@@ -16,6 +16,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import Link from "next/link";
+import { PublicNavbarOffset } from "@/components/layout/PublicNavbarOffset";
 
 const modules = [
   {
@@ -85,7 +86,7 @@ const highlights = [
 
 export default function CurriculumPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white to-blue-50">
+    <PublicNavbarOffset className="min-h-screen bg-gradient-to-b from-white to-blue-50">
       {/* Header Section */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8">
         <motion.div
@@ -282,6 +283,6 @@ export default function CurriculumPage() {
           </Card>
         </motion.div>
       </div>
-    </div>
+    </PublicNavbarOffset>
   );
 }

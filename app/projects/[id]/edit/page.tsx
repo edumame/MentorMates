@@ -7,7 +7,6 @@ import { PageContainer, PageContent } from "@/components/layout/PageContainer";
 import { Loader2 } from "lucide-react";
 import { Session } from "@supabase/supabase-js";
 import { toast } from "@/lib/hooks/use-toast";
-import { Toaster } from "@/components/ui/toaster";
 import { Project } from "@/lib/types";
 import DraftProjectSubmissionFormSinglePage from "@/features/projects/components/forms/DraftProjectSubmissionFormSinglePage";
 
@@ -106,7 +105,6 @@ export default function ProjectEditPage() {
 
   return (
     <PageContainer>
-      <Toaster />
       <PageContent className="flex flex-col">
         <DraftProjectSubmissionFormSinglePage
           projectId={projectId}

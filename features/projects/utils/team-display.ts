@@ -74,3 +74,21 @@ export function getProjectTeamDisplayMembers(
     }
   );
 }
+
+/**
+ * The one member count for both project-detail routes (header badge and Team
+ * tab). It counts the people actually listed under "Meet the team" — lead plus
+ * teammates, already de-duplicated by the roster — never the raw
+ * `teammates` column, which most viewers cannot read. A project always has a
+ * lead, so the count never drops below 1 while the roster is still empty.
+ */
+export function getProjectTeamMemberCount(
+  members: readonly ProjectTeamDisplayMember[]
+): number {
+  return Math.max(members.length, 1);
+}
+
+/** "1 member" / "2 members". */
+export function formatTeamMemberCount(count: number): string {
+  return `${count} ${count === 1 ? "member" : "members"}`;
+}

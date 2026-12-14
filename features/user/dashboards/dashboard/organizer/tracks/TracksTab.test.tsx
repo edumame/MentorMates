@@ -288,6 +288,27 @@ describe("TracksTab track persistence", () => {
     expect(dbRows.map((row) => row.name)).toEqual(["Best Hack"]);
   });
 
+  it("writes nothing for a track without a name and reports why (M7)", async () => {
+    await renderTab();
+    fireEvent.click(screen.getByRole("button", { name: /Add new track/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save Scoring Configuration" })
+    );
+    await act(async () => {});
+
+    expect(insertSpy).not.toHaveBeenCalled();
+    expect(dbRows).toEqual([]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Track name is required");
+  });
+
+  it("stores a track name trimmed (M7)", async () => {
+    await renderTab();
+    addNamedTrack("  Best Overall  ");
+    await save();
+
+    expect(dbRows.map((row) => row.name)).toEqual(["Best Overall"]);
+  });
+
   it("does not re-insert a duplicated track on a later save", async () => {
     await renderTab();
     addNamedTrack("Best Overall");

@@ -80,7 +80,7 @@ export const DEFAULT_SUBMISSION_FIELDS: SubmissionField[] = [
     label: "Project name",
     type: "text",
     required: true,
-    placeholder: "Short description shown in the preview card",
+    placeholder: "Your project name",
   },
   {
     id: "project_description",

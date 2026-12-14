@@ -37,6 +37,14 @@ import {
 } from "@/lib/types";
 import { defaultCriteria } from "@/lib/config/constants";
 import { DEFAULT_CRITERION_MIN } from "@/lib/judging/scoring-config";
+import {
+  TRACK_NAME_REQUIRED_MESSAGE,
+  UNNAMED_TRACK_LABEL,
+  findUnnamedTrackIds,
+  isBlankTrackName,
+  trackDisplayName,
+  unnamedTracksError,
+} from "@/lib/judging/track-name";
 import { supabase } from "@/lib/supabase";
 import { assignEventProjectTracks } from "@/features/projects/client-actions/client-track-update";
 import { useToast } from "@/lib/hooks/use-toast";
@@ -221,7 +229,7 @@ export function CompactScoringForm({
 
   const assignableTracks = savedTracks.map((track) => ({
     track_id: track.track_id,
-    name: config.tracks[track.track_id]?.name || track.name || "Unnamed Track",
+    name: trackDisplayName(config.tracks[track.track_id]?.name, track.name),
   }));
   const rounds = useMemo(
     () =>
@@ -536,8 +544,25 @@ export function CompactScoringForm({
 
   // ── Submit ──────────────────────────────────────────────────────────
 
+  // M7: a track cannot be saved without a name. Open the offending tracks so
+  // the inline message under each name field is visible.
+  const [showNameErrors, setShowNameErrors] = useState(false);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const unnamedTrackIds = findUnnamedTrackIds(config.tracks);
+    const nameError = unnamedTracksError(unnamedTrackIds.length);
+    if (nameError) {
+      setShowNameErrors(true);
+      setExpandedTracks((prev) => new Set([...prev, ...unnamedTrackIds]));
+      toast({
+        title: TRACK_NAME_REQUIRED_MESSAGE,
+        description: nameError,
+        variant: "destructive",
+      });
+      return;
+    }
+    setShowNameErrors(false);
     onSave(config, { descriptions });
   };
 
@@ -620,7 +645,11 @@ export function CompactScoringForm({
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-gray-900 truncate">
-                      {track.name || <span className="text-gray-400 italic">Untitled Track</span>}
+                      {isBlankTrackName(track.name) ? (
+                        <span className="text-gray-400 italic">{UNNAMED_TRACK_LABEL}</span>
+                      ) : (
+                        track.name
+                      )}
                     </p>
                     <p className="text-xs text-gray-500 mt-0.5">
                       {track.criteria.length} criteria
@@ -634,7 +663,7 @@ export function CompactScoringForm({
                   onClick={() => duplicateTrack(trackId)}
                   disabled={isArchived}
                   title="Duplicate"
-                  aria-label={`Duplicate track ${track.name || "Untitled Track"}`}
+                  aria-label={`Duplicate track ${trackDisplayName(track.name)}`}
                 >
                   <CopyIcon className="h-3.5 w-3.5" />
                 </button>
@@ -644,7 +673,7 @@ export function CompactScoringForm({
                   onClick={() => setTrackPendingDelete({ id: trackId, name: track.name })}
                   disabled={isArchived}
                   title="Delete"
-                  aria-label={`Delete track ${track.name || "Untitled Track"}`}
+                  aria-label={`Delete track ${trackDisplayName(track.name)}`}
                 >
                   <TrashIcon className="h-3.5 w-3.5" />
                 </button>
@@ -656,14 +685,27 @@ export function CompactScoringForm({
                   {/* Track name + description */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <label className="text-xs font-medium text-gray-500">Track Name</label>
+                      <label htmlFor={`track-name-${trackId}`} className="text-xs font-medium text-gray-500">Track Name</label>
                       <Input
+                        id={`track-name-${trackId}`}
                         value={track.name}
                         disabled={isArchived}
                         className="h-10"
                         onChange={(e) => updateTrackName(trackId, e.target.value)}
                         placeholder="e.g., Best Overall"
+                        aria-required
+                        aria-invalid={showNameErrors && isBlankTrackName(track.name)}
+                        aria-describedby={
+                          showNameErrors && isBlankTrackName(track.name)
+                            ? `track-name-error-${trackId}`
+                            : undefined
+                        }
                       />
+                      {showNameErrors && isBlankTrackName(track.name) && (
+                        <p id={`track-name-error-${trackId}`} role="alert" className="text-xs text-red-600">
+                          {TRACK_NAME_REQUIRED_MESSAGE}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-gray-500">Description</label>

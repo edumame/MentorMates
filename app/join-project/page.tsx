@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Users, CheckCircle, AlertCircle, Loader2, ShieldAlert } from "lucide-react";
 import { User } from "@supabase/supabase-js";
 import { useRedirect } from "@/features/user/authentication/redirect/RedirectProvider";
+import { markdownToPlainText } from "@/lib/utils/markdown-text";
 
 interface ProjectInfo {
   id: string;
@@ -311,9 +312,9 @@ function JoinProjectContent() {
                 )}
               </div>
 
-              {project.project_description && (
+              {markdownToPlainText(project.project_description) && (
                 <p className="text-gray-700 text-sm">
-                  {project.project_description}
+                  {markdownToPlainText(project.project_description)}
                 </p>
               )}
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Scale, Trophy, Tag } from "lucide-react";
+import { trackDisplayName } from "@/lib/judging/track-name";
 import type { WizardStepProps } from "@/lib/types/wizard";
 
 export function JudgingPreview({
@@ -67,7 +68,7 @@ export function JudgingPreview({
                 <Tag className="size-5 text-[#4B89EF]" />
                 <div>
                   <h3 className="font-semibold text-gray-900">
-                    {track.name || "Untitled Track"}
+                    {trackDisplayName(track.name)}
                   </h3>
                   {track.description && (
                     <p className="text-sm text-gray-500 mt-0.5">

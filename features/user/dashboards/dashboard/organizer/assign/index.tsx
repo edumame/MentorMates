@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { trackDisplayName } from "@/lib/judging/track-name";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
@@ -976,7 +977,7 @@ export function AssignTab({ eventId }: AssignTabProps) {
                             {(project.tracks || []).length > 0 ? (
                               project.tracks?.map((track) => (
                                 <Badge key={track.track_id} variant="outline">
-                                  {track.label || track.name || "Unnamed Track"}
+                                  {trackDisplayName(track.label, track.name)}
                                 </Badge>
                               ))
                             ) : (

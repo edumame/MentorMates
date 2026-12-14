@@ -1,6 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { updateSession } from "@/app/utils/supabase/middleware";
+import {
+  createMiddlewareReadClient,
+  updateSession,
+} from "@/app/utils/supabase/middleware";
 import { REQUEST_PATHNAME_HEADER } from "@/lib/events/navigation";
+import {
+  getMissingRouteTarget,
+  isDocumentRequest,
+  isMissingRoute,
+  NOT_FOUND_REWRITE_PATH,
+} from "@/lib/routing/missing-route";
 
 export async function middleware(request: NextRequest) {
   const hostname = request.headers.get('host') || '';
@@ -21,7 +30,24 @@ export async function middleware(request: NextRequest) {
   request.headers.set(REQUEST_PATHNAME_HEADER, pathname);
 
   // Update user's auth session
-  return await updateSession(request);
+  const sessionResponse = await updateSession(request);
+
+  // Unknown events / public projects / certificates must answer 404, and the
+  // status can only be set before rendering starts (see lib/routing/missing-route.ts).
+  const target = isDocumentRequest(request.method, request.headers)
+    ? getMissingRouteTarget(pathname)
+    : null;
+  if (target && (await isMissingRoute(createMiddlewareReadClient(request), target))) {
+    const url = request.nextUrl.clone();
+    url.pathname = NOT_FOUND_REWRITE_PATH;
+    url.search = "";
+    const notFoundResponse = NextResponse.rewrite(url);
+    // Keep the refreshed (or pruned) auth cookies from updateSession.
+    sessionResponse.cookies.getAll().forEach((cookie) => notFoundResponse.cookies.set(cookie));
+    return notFoundResponse;
+  }
+
+  return sessionResponse;
 }
 
 function handlePosthog(request: NextRequest) {

@@ -8,6 +8,11 @@ import {
 import { JudgingSidebar } from "@/features/user/dashboards/dashboard/organizer/tracks/JudgingSidebar";
 import { buildEventTrackScoringCriteriaFromConfig } from "@/lib/judging/scoring-config";
 import {
+  TRACK_NAME_REQUIRED_MESSAGE,
+  findUnnamedTrackIds,
+  unnamedTracksError,
+} from "@/lib/judging/track-name";
+import {
   classifyTrackEntries,
   rekeyTrackDescriptions,
   withFreshTrackIds,
@@ -131,7 +136,7 @@ export function TracksTab({
       savedTrackIds,
       eventId,
       (trackId) => ({
-        name: config.tracks[trackId].name,
+        name: config.tracks[trackId].name.trim(),
         // JUDGE-006: never derive the description from the name; keep the
         // edited value, else the stored one.
         description:
@@ -195,6 +200,19 @@ export function TracksTab({
     submittedConfig: EventScoringConfig,
     details?: TrackDetailsById
   ) => {
+    // M7: tracks are written straight to Supabase (no API route), so this is
+    // the last check before the write, whatever produced the config.
+    const nameError = unnamedTracksError(
+      findUnnamedTrackIds(submittedConfig.tracks).length
+    );
+    if (nameError) {
+      toast({
+        title: TRACK_NAME_REQUIRED_MESSAGE,
+        description: nameError,
+        variant: "destructive",
+      });
+      return;
+    }
     try {
       setSaving(true);
       const config = withUuidTrackIds(submittedConfig);

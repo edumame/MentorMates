@@ -43,6 +43,7 @@ import { PHONE_NUMBER_TEXT_USAGE_COPY } from "@/lib/constants/privacy";
 import { z } from "zod";
 import { webUrlSchema } from "@/lib/users/profile-links";
 import { avatarObjectPath } from "@/lib/users/avatar-upload";
+import { publishProfileDisplayName } from "@/features/user/profiles/account-display-name";
 
 // Interface for events with role information
 interface EventWithRole extends EventDetails {
@@ -348,6 +349,8 @@ export default function ProfilePage() {
       setUserProfile((prev) =>
         prev ? { ...prev, display_name: newDisplayName } : null
       );
+      // Sidebar / account menus read the same name; update them without a reload.
+      publishProfileDisplayName(String(userId), newDisplayName);
       setIsEditing(false);
     } catch (error) {
       toast({
@@ -448,6 +451,8 @@ export default function ProfilePage() {
             }
           : null
       );
+      // Sidebar / account menus read the same name; update them without a reload.
+      publishProfileDisplayName(String(userId), newDisplayName);
       setIsEditingLinks(false);
       setValidationErrors({});
       setIsSaving(false);

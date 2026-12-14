@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { trackNameSchema } from "@/lib/judging/track-name";
 import {
   authenticateAgentRequest,
   authorizeAgentEventAccess,
@@ -456,7 +457,7 @@ const createEventSchema = z.object({
   tracks: z
     .array(
       z.object({
-        name: z.string().min(1),
+        name: trackNameSchema,
         description: z.string().nullable().optional(),
         scoring_criteria: z.record(z.string(), z.unknown()).optional(),
       })

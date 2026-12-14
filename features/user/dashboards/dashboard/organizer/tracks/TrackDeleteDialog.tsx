@@ -1,5 +1,6 @@
 "use client";
 
+import { trackDisplayName } from "@/lib/judging/track-name";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
@@ -77,7 +78,7 @@ export function TrackDeleteDialog({ track, onCancel, onConfirm }: TrackDeleteDia
     };
   }, [track]);
 
-  const trackName = track?.name.trim() || "Untitled Track";
+  const trackName = trackDisplayName(track?.name);
   // When counts cannot be loaded, assume the worst and require the typed name.
   const requiresTypedName = loadFailed || (impact?.scores ?? 0) > 0;
   const canConfirm =

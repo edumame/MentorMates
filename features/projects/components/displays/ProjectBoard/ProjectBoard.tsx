@@ -35,6 +35,8 @@ import QRCode from "react-qr-code";
 
 import { Project, ProjectBoardContext } from "@/lib/types";
 import { CoverImageWithFallback } from "@/features/projects/components/displays/cover-image-with-fallback";
+import { markdownToPlainText } from "@/lib/utils/markdown-text";
+import { getGalleryEmptyState } from "@/lib/config/role-empty-states";
 
 export interface ProjectBoardProps {
   isLoading: boolean;
@@ -42,6 +44,11 @@ export interface ProjectBoardProps {
   session?: import("@supabase/supabase-js").Session | null;
   projectBoardContext: ProjectBoardContext;
   onProjectDeleted?: (projectId: string) => void;
+  /**
+   * Role the viewer is acting in for this event; picks the EventGallery
+   * empty-state copy so judges/mentors/organizers are not told to submit.
+   */
+  viewerRole?: string | null;
 }
 
 const ProjectBoard = ({
@@ -50,7 +57,9 @@ const ProjectBoard = ({
   session,
   projectBoardContext,
   onProjectDeleted,
+  viewerRole,
 }: ProjectBoardProps) => {
+  const galleryEmptyState = getGalleryEmptyState(viewerRole);
   const [qrDialogOpen, setQrDialogOpen] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -78,6 +87,8 @@ const ProjectBoard = ({
                     : `/projects/public/${project.id}`;
 
                 const isOwner = Boolean(session?.user?.email) && project.lead_email === session?.user?.email;
+                // Cards show a plain-text snippet; Markdown is rendered on the detail page.
+                const descriptionSnippet = markdownToPlainText(project.project_description);
                 // Public listings carry no emails, only the server-resolved roster;
                 // other callers (e.g. the profile page) pass pre-redacted labels.
                 const teammateBadges = project.team_members
@@ -153,9 +164,9 @@ const ProjectBoard = ({
                         </h3>
 
                         {/* Description */}
-                        {project.project_description && (
+                        {descriptionSnippet && (
                           <p className="text-gray-600 text-sm leading-relaxed mb-4 line-clamp-2 flex-1">
-                            {project.project_description}
+                            {descriptionSnippet}
                           </p>
                         )}
 
@@ -323,17 +334,18 @@ const ProjectBoard = ({
                             ></path>
                           </svg>
                           <h3 className="text-xl font-semibold text-gray-700">
-                            No project yet
+                            {galleryEmptyState.title}
                           </h3>
                           <p className="text-gray-500 max-w-sm">
-                            Join the event to submit a project or create a
-                            project directly.
+                            {galleryEmptyState.description}
                           </p>
-                          <Button className="mt-4">
-                            <Link href="/projects/submit">
-                              Submit a project
-                            </Link>
-                          </Button>
+                          {galleryEmptyState.action && (
+                            <Button className="mt-4">
+                              <Link href={galleryEmptyState.action.href}>
+                                {galleryEmptyState.action.label}
+                              </Link>
+                            </Button>
+                          )}
                         </div>
                       </div>
                     );

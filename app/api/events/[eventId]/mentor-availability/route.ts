@@ -10,7 +10,11 @@ import type {
   UserProfileLite,
 } from "@/lib/types/mentor-booking";
 import { BookingStatus } from "@/lib/types/mentor-booking";
-import { validateSlotTimes } from "@/features/events/mentor-bookings/utils";
+import {
+  EVENT_WINDOW_COLUMNS,
+  resolveEventWindow,
+  validateSlotTimes,
+} from "@/features/events/mentor-bookings/utils";
 
 // DB errors raised by the mentor_availability_guard trigger
 // (migration 202611080502) for writes that bypass the checks below.
@@ -206,17 +210,19 @@ export async function POST(
 
     const { data: eventRow, error: eventError } = await supabase
       .from("events")
-      .select("submission_time_start, submission_time_cutoff")
+      .select(EVENT_WINDOW_COLUMNS)
       .eq("event_id", eventId)
       .maybeSingle();
     if (eventError) {
       console.error("mentor_availability event lookup error", eventError);
       return NextResponse.json({ error: "Failed to load event" }, { status: 500 });
     }
-    const ruleError = validateSlotTimes(start_time, end_time, {
-      start: eventRow?.submission_time_start,
-      end: eventRow?.submission_time_cutoff,
-    });
+    // Same rule as the form: the slot must fall in the event window (M8).
+    const ruleError = validateSlotTimes(
+      start_time,
+      end_time,
+      resolveEventWindow(eventRow)
+    );
     if (ruleError) {
       return NextResponse.json({ error: ruleError }, { status: 400 });
     }

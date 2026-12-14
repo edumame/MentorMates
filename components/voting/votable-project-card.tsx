@@ -6,6 +6,7 @@ import { VoteButton } from "./vote-button";
 import { Project } from "@/lib/types";
 import Link from "next/link";
 import { CoverImageWithFallback } from "@/features/projects/components/displays/cover-image-with-fallback";
+import { markdownToPlainText } from "@/lib/utils/markdown-text";
 
 interface VotableProjectCardProps {
   project: Project;
@@ -23,6 +24,9 @@ export function VotableProjectCard({
   canVote,
   disabledReason = null,
 }: VotableProjectCardProps) {
+  // Cards show a plain-text snippet; Markdown is rendered on the detail page.
+  const descriptionSnippet = markdownToPlainText(project.project_description);
+
   return (
     <div className="block">
       <Card
@@ -86,9 +90,9 @@ export function VotableProjectCard({
           </Link>
 
           {/* Description */}
-          {project.project_description && (
+          {descriptionSnippet && (
             <p className="text-gray-800 text-sm leading-relaxed mb-4 line-clamp-2 mt-2">
-              {project.project_description}
+              {descriptionSnippet}
             </p>
           )}
 

@@ -1,3 +1,4 @@
+import { trackDisplayName } from "@/lib/judging/track-name";
 export interface JudgeProjectPair {
   judgeId: string;
   projectId: string;
@@ -38,7 +39,7 @@ export function getAssignableTracks(
   for (const project of projects) {
     for (const track of project.tracks || []) {
       const existingTrack = tracksById.get(track.track_id);
-      const displayName = track.label || track.name || "Unnamed Track";
+      const displayName = trackDisplayName(track.label, track.name);
 
       if (existingTrack) {
         existingTrack.projectCount += 1;

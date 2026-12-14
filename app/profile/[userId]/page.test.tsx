@@ -103,6 +103,48 @@ describe("ProfilePage ?edit=1 auto-open", () => {
     expect(screen.getByText("hello")).toBeInTheDocument();
   });
 
+  it("announces a saved display name so the sidebar updates without a reload (M9)", async () => {
+    mockSavedProfile();
+    const announced: Array<{ userId: string; displayName: string }> = [];
+    const listener = (event: Event) =>
+      announced.push((event as CustomEvent<{ userId: string; displayName: string }>).detail);
+    window.addEventListener("mentormates:profile-display-name-changed", listener);
+    try {
+      render(<ProfilePage />);
+      fireEvent.change(await nameInput(), { target: { value: "Ann Renamed" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await screen.findByRole("heading", { name: "Ann Renamed" });
+      expect(announced).toEqual([{ userId: USER_ID, displayName: "Ann Renamed" }]);
+    } finally {
+      window.removeEventListener("mentormates:profile-display-name-changed", listener);
+    }
+  });
+
+  it("does not announce a name when the save fails (M9)", async () => {
+    const fetchMock = mockSavedProfile();
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? ({ ok: false, json: async () => ({ error: "nope" }) } as Response)
+        : ({ ok: true, json: async () => ({ profile: savedProfile, projects: [], events: [] }) } as Response)
+    );
+    const listener = jest.fn();
+    window.addEventListener("mentormates:profile-display-name-changed", listener);
+    try {
+      render(<ProfilePage />);
+      fireEvent.change(await nameInput(), { target: { value: "Ann Renamed" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() =>
+        expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true)
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("mentormates:profile-display-name-changed", listener);
+    }
+  });
+
   it("does not open an empty modal when the profile fails to load", async () => {
     const fetchMock = mockProfileApi({
       ok: false,

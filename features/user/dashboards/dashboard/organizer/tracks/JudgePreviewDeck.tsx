@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback } from "react";
+import { trackDisplayName } from "@/lib/judging/track-name";
 import {
   ArrowLeft,
   ArrowRight,
@@ -433,7 +434,7 @@ export function JudgePreviewDeck({
                             className="flex w-full items-center justify-between gap-2 py-3 text-left"
                           >
                             <span className="font-medium text-[rgba(0,0,0,0.8)]">
-                              {trackInfo?.name || "Track"}
+                              {trackDisplayName(trackInfo?.name)}
                             </span>
                             <div className="flex items-center gap-2">
                               <span

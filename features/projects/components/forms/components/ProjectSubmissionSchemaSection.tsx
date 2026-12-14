@@ -21,6 +21,7 @@ import type {
 } from "@/features/projects/utils/effectiveSubmission";
 import { isMultiValueSubmissionFieldType } from "@/features/projects/utils/submission";
 import { getFileNameFromUrl } from "@/lib/utils/file";
+import { resolveSubmissionFieldPlaceholder } from "@/features/projects/components/forms/utils/submissionFieldPlaceholders";
 
 interface ProjectSubmissionSchemaSectionProps {
   fields: EffectiveSubmissionField[];
@@ -141,7 +142,7 @@ export function ProjectSubmissionSchemaSection({
                     aria-describedby={descriptionId}
                     value={textValue}
                     onChange={(event) => onValueChange(field.key, event.target.value)}
-                    placeholder={field.placeholder || ""}
+                    placeholder={resolveSubmissionFieldPlaceholder(field)}
                     rows={7}
                     className="bg-white border border-[rgba(0,0,0,0.15)] rounded-xl px-3 py-2 text-base resize-none"
                   />
@@ -396,7 +397,7 @@ export function ProjectSubmissionSchemaSection({
                     type={field.field_type === "url" ? "url" : "text"}
                     value={textValue}
                     onChange={(event) => onValueChange(field.key, event.target.value)}
-                    placeholder={field.placeholder || ""}
+                    placeholder={resolveSubmissionFieldPlaceholder(field)}
                     className="border-0 p-0 h-auto focus-visible:ring-0 focus-visible:ring-offset-0 text-base"
                   />
                 </div>
