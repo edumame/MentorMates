@@ -23,10 +23,12 @@ const STEPS = [
 interface WizardShellProps {
   event: WizardEventData;
   setEvent: React.Dispatch<React.SetStateAction<WizardEventData>>;
+  /** Called before moving forward from Details; return false to stay there. */
+  canLeaveDetails?: () => boolean;
   children: (step: number) => React.ReactNode;
 }
 
-export function WizardShell({ event, setEvent, children }: WizardShellProps) {
+export function WizardShell({ event, setEvent, canLeaveDetails, children }: WizardShellProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(0);
@@ -37,6 +39,13 @@ export function WizardShell({ event, setEvent, children }: WizardShellProps) {
   const [scraping, setScraping] = useState(false);
   const [scrapeError, setScrapeError] = useState<string | null>(null);
   const [scraped, setScraped] = useState(false);
+
+  // Going back is always allowed; going forward from Details needs it valid.
+  const goToStep = (target: number) => {
+    const next = Math.min(STEPS.length - 1, Math.max(0, target));
+    if (currentStep === 0 && next > 0 && canLeaveDetails && !canLeaveDetails()) return;
+    setCurrentStep(next);
+  };
 
   // Scroll to top when switching steps
   useEffect(() => {
@@ -193,7 +202,7 @@ export function WizardShell({ event, setEvent, children }: WizardShellProps) {
                       </svg>
                     )}
                     <button
-                      onClick={() => setCurrentStep(step.id)}
+                      onClick={() => goToStep(step.id)}
                       aria-current={isCurrent ? "page" : undefined}
                       className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-3 text-xs font-medium transition-colors sm:flex-row sm:gap-2 sm:py-4 sm:text-sm ${
                         isCurrent
@@ -231,7 +240,7 @@ export function WizardShell({ event, setEvent, children }: WizardShellProps) {
         {/* Step Navigation */}
         <div className="mt-8 flex items-center justify-between border-t border-gray-200 pt-6">
           <button
-            onClick={() => setCurrentStep((s) => Math.max(0, s - 1))}
+            onClick={() => goToStep(currentStep - 1)}
             disabled={currentStep === 0}
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -241,9 +250,7 @@ export function WizardShell({ event, setEvent, children }: WizardShellProps) {
             Step {currentStep + 1} of {STEPS.length}
           </span>
           <button
-            onClick={() =>
-              setCurrentStep((s) => Math.min(STEPS.length - 1, s + 1))
-            }
+            onClick={() => goToStep(currentStep + 1)}
             disabled={currentStep === STEPS.length - 1}
             className="rounded-lg bg-[#4B89EF] px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-[#3E7EEA] disabled:cursor-not-allowed disabled:opacity-40"
           >

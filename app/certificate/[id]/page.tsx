@@ -13,6 +13,7 @@ import { toast } from "@/lib/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
 import { buildShareCaption } from "@/features/projects/components/displays/ProjectShareSection";
 import { pickCertificateSubject } from "./subject";
+import { parseEventDateLocal } from "@/lib/utils/date";
 
 interface CertificateEvent {
   event_name: string;
@@ -145,7 +146,7 @@ export default function CertificatePage() {
     return subject?.id ? `${base}?m=${encodeURIComponent(subject.id)}` : base;
   }, [projectId, subject]);
 
-  const issueDate = event?.event_date ? new Date(event.event_date) : null;
+  const issueDate = event?.event_date ? parseEventDateLocal(event.event_date) : null;
 
   const handleAddToLinkedIn = () => {
     if (!event) return;

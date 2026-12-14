@@ -21,6 +21,33 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EVENT_PAGE_SHELL_CLASS } from "./event-page-shell";
 
+interface LedSubmission {
+  id: string;
+  project_name: string | null;
+}
+
+/**
+ * Submitted projects the signed-in user leads in this event. If the check
+ * itself fails the list is empty, so a network error never traps someone in
+ * an event; the confirmation then behaves as it did before this check existed.
+ */
+async function fetchLedSubmissions(eventId: string): Promise<LedSubmission[]> {
+  try {
+    const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/my-submissions`, { cache: "no-store" });
+    if (!response.ok) return [];
+    const body = (await response.json()) as { projects?: LedSubmission[] };
+    return Array.isArray(body.projects) ? body.projects : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatProjectNames(projects: LedSubmission[]): string {
+  const names = projects.map((project) => `“${project.project_name?.trim() || "Untitled project"}”`);
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 interface EventPageClientWrapperProps {
   userRole: EventRole;
   eventId: string;
@@ -54,6 +81,11 @@ export function EventPageClientWrapper({
   const { activeRole, setActiveRole } = useActiveRole();
   const [isLoading, setIsLoading] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
+  // Submitted projects this participant leads here. While any exist the
+  // registration can't be cancelled: the project would stay entered in the
+  // event, visible to judges, with nobody registered behind it.
+  const [ledSubmissions, setLedSubmissions] = useState<LedSubmission[]>([]);
+  const [checkingSubmissions, setCheckingSubmissions] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
@@ -76,6 +108,13 @@ export function EventPageClientWrapper({
 
   const handleCancelRegistration = () => {
     setShowCancelDialog(true);
+    if (userRole !== EventRole.Participant) return;
+
+    setLedSubmissions([]);
+    setCheckingSubmissions(true);
+    void fetchLedSubmissions(eventId)
+      .then(setLedSubmissions)
+      .finally(() => setCheckingSubmissions(false));
   };
 
   // Organizers/admins manage the event and cannot "cancel registration".
@@ -86,7 +125,7 @@ export function EventPageClientWrapper({
     : undefined;
 
   const confirmCancelRegistration = async () => {
-    if (isLoading) return;
+    if (isLoading || checkingSubmissions || ledSubmissions.length > 0) return;
 
     try {
       setIsLoading(true);
@@ -228,22 +267,43 @@ export function EventPageClientWrapper({
 
       <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
         <AlertDialogContent className="z-[100]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel Event Registration</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to cancel your registration for this event? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isLoading}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmCancelRegistration}
-              disabled={isLoading}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {isLoading ? "Cancelling..." : "Yes, cancel registration"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          {ledSubmissions.length > 0 ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Your project is still in this event</AlertDialogTitle>
+                <AlertDialogDescription>
+                  You lead {formatProjectNames(ledSubmissions)}, which {ledSubmissions.length === 1 ? "is" : "are"} submitted
+                  to this event and visible to judges. Delete the project or move it out of this event first, then cancel
+                  your registration.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my registration</AlertDialogCancel>
+                <AlertDialogAction onClick={() => router.push(`/projects/${ledSubmissions[0].id}`)}>
+                  Open project
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Cancel Event Registration</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Are you sure you want to cancel your registration for this event? This action cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={isLoading}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={confirmCancelRegistration}
+                  disabled={isLoading || checkingSubmissions}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {isLoading ? "Cancelling..." : checkingSubmissions ? "Checking your projects..." : "Yes, cancel registration"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
         </AlertDialogContent>
       </AlertDialog>
     </>

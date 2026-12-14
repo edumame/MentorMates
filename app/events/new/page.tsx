@@ -28,11 +28,9 @@ import {
   INITIAL_WIZARD_EVENT,
   buildApiPayload,
   applyScrapedData,
-  EVENT_NAME_MAX_LENGTH,
   slugify,
-  validateSubmissionWindow,
 } from "@/lib/types/wizard";
-import { getEventSlugError } from "@/lib/events/event-slug";
+import { validateWizardDetails } from "@/lib/events/wizard-details-validation";
 import {
   uploadEventCoverImage,
   validateCoverImage,
@@ -212,46 +210,18 @@ function NewEventPageInner() {
     return false;
   };
 
+  // Details-step rules, shared by "Next", the step breadcrumb and save/publish.
+  const detailsAreValid = () => {
+    const detailsError = validateWizardDetails(event, slugify);
+    if (!detailsError) return true;
+    toast({ title: detailsError.title, description: detailsError.message, variant: "destructive" });
+    return false;
+  };
+
   // ── Create event (shared logic) ─────────────────────────────────────────
   // Moderation (approval/featured) is decided server-side, never sent from here.
   const createEvent = async (visibility: EventVisibility) => {
-    if (!event.event_name.trim() || !event.event_date || !event.location) {
-      toast({
-        title: "Missing fields",
-        description: "Name, date, and location are required.",
-        variant: "destructive",
-      });
-      return null;
-    }
-
-    if (event.event_name.trim().length > EVENT_NAME_MAX_LENGTH) {
-      toast({
-        title: "Event name too long",
-        description: `Event names can be at most ${EVENT_NAME_MAX_LENGTH} characters.`,
-        variant: "destructive",
-      });
-      return null;
-    }
-
-    const slug = slugify(event.slug);
-    const slugError = slug ? getEventSlugError(slug) : null;
-    if (slugError) {
-      toast({ title: "Check the URL slug", description: slugError, variant: "destructive" });
-      return null;
-    }
-
-    const submissionWindowError = validateSubmissionWindow(
-      event.submission_time_start,
-      event.submission_time_cutoff
-    );
-    if (submissionWindowError) {
-      toast({
-        title: "Check the submission window",
-        description: submissionWindowError,
-        variant: "destructive",
-      });
-      return null;
-    }
+    if (!detailsAreValid()) return null;
 
     setCreating(true);
     try {
@@ -491,7 +461,7 @@ function NewEventPageInner() {
       </div>
 
       {/* Wizard */}
-      <WizardShell event={event} setEvent={setEvent}>
+      <WizardShell event={event} setEvent={setEvent} canLeaveDetails={detailsAreValid}>
         {(step) => (
           <>
             {step === 0 && <DetailsStep event={event} setEvent={setEvent} />}

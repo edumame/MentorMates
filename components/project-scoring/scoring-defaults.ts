@@ -18,6 +18,31 @@ export function getDefaultScores(
 }
 
 /**
+ * A numeric criterion is unscored until the judge sets it, unless a saved
+ * evaluation is being edited (every criterion then already has a real score).
+ * Multiple-choice criteria keep their existing rules.
+ */
+export function isCriterionUnscored(
+  criterion: ScoringCriterion,
+  touchedCriterionIds: ReadonlySet<string>,
+  hasExistingScore: boolean
+): boolean {
+  if (hasExistingScore) return false;
+  if (criterion.type === "multiplechoice") return false;
+  return !touchedCriterionIds.has(criterion.id);
+}
+
+export function findUnscoredCriteria(
+  criteria: ScoringCriterion[],
+  touchedCriterionIds: ReadonlySet<string>,
+  hasExistingScore: boolean
+): ScoringCriterion[] {
+  return criteria.filter((criterion) =>
+    isCriterionUnscored(criterion, touchedCriterionIds, hasExistingScore)
+  );
+}
+
+/**
  * Builds the `scores` payload for project_scores from the current rubric only.
  * Keys for criteria that are no longer on the rubric are dropped (the database
  * rejects unknown criterion ids), numeric strings are coerced to numbers, and

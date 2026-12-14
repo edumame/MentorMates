@@ -36,6 +36,7 @@ import {
   TrackScoringConfig,
 } from "@/lib/types";
 import { defaultCriteria } from "@/lib/config/constants";
+import { DEFAULT_CRITERION_MIN } from "@/lib/judging/scoring-config";
 import { supabase } from "@/lib/supabase";
 import { assignEventProjectTracks } from "@/features/projects/client-actions/client-track-update";
 import { useToast } from "@/lib/hooks/use-toast";
@@ -870,7 +871,7 @@ export function CompactScoringForm({
                                       <span className="text-xs text-gray-500 w-24 shrink-0">Score range</span>
                                       <NumberInput
                                         integer min={0}
-                                        value={criterion.min ?? 0}
+                                        value={criterion.min ?? DEFAULT_CRITERION_MIN}
                                         disabled={isArchived}
                                         onValueChange={(min) => updateCriterion(trackId, idx, { min })}
                                         className="w-14 h-7 text-xs text-center"
@@ -921,7 +922,7 @@ export function CompactScoringForm({
                                 <span className="shrink-0 text-[10px] text-gray-400 font-mono">
                                   {criterion.type === "multiplechoice"
                                     ? `${(criterion.options ?? []).length} opts`
-                                    : `${criterion.min ?? 0}-${criterion.max ?? 10}`}
+                                    : `${criterion.min ?? DEFAULT_CRITERION_MIN}-${criterion.max ?? 10}`}
                                 </span>
                                 <div className="shrink-0 flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                   <span className="p-1 rounded text-gray-400 hover:text-[#4B89EF]">

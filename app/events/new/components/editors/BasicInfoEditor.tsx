@@ -1,5 +1,6 @@
 "use client";
 
+import { isEventDateInPast, parseParticipantCapacity } from "@/lib/events/wizard-details-validation";
 import { useEffect, useState } from "react";
 import {
   MapPin,
@@ -139,6 +140,11 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
                 className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
               />
             </div>
+            {isEventDateInPast(event.event_date) && (
+              <p role="status" className="text-xs text-amber-700">
+                This date is in the past. You can still save it if the event already happened.
+              </p>
+            )}
           </div>
 
           {/* Submission Window */}
@@ -184,6 +190,8 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
               <Users className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-gray-400" />
               <input
                 type="number"
+                min={1}
+                step={1}
                 value={
                   event.participant_capacity !== null
                     ? String(event.participant_capacity)
@@ -192,9 +200,7 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
                 onChange={(e) =>
                   update({
                     participant_capacity:
-                      e.target.value === ""
-                        ? null
-                        : Math.max(0, parseInt(e.target.value, 10) || 0),
+                      parseParticipantCapacity(e.target.value),
                   })
                 }
                 placeholder="Leave blank for unlimited"

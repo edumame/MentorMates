@@ -12,13 +12,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Lowest score of a numeric criterion saved without an explicit range. The
+ * organizer's track editor shows the same value, so the range an organizer
+ * sees is the range judges get.
+ */
+export const DEFAULT_CRITERION_MIN = 1;
+
 export function normalizeCriterion(
   criterion: ScoringCriterion
 ): ScoringCriterion {
   return {
     ...criterion,
     weight: criterion.weight ?? 1,
-    min: criterion.min ?? 1,
+    min: criterion.min ?? DEFAULT_CRITERION_MIN,
     max: criterion.max ?? 10,
     type: criterion.type || "numeric",
     options: criterion.options || [],

@@ -561,6 +561,118 @@ describe("saveProjectSubmission", () => {
     expect(projectsTable.update).not.toHaveBeenCalled();
   });
 
+  describe("project links", () => {
+    const reachedWrite = new Error("reached the project write");
+
+    function setup(existing: { submitted: boolean; project_url?: string | null; video_url?: string | null }) {
+      const existingProjectQuery = {
+        eq: jest.fn().mockReturnThis(),
+        single: jest.fn().mockReturnThis(),
+        overrideTypes: jest.fn().mockResolvedValue({
+          data: {
+            id: projectId,
+            event_id: eventId,
+            contextus_project_id: null,
+            project_name: "Existing Name",
+            project_description: "Existing Description",
+            project_url: null,
+            video_url: null,
+            ...existing,
+          },
+          error: null,
+        }),
+      };
+      const eventsQuery = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        single: jest.fn().mockReturnThis(),
+        overrideTypes: jest.fn().mockResolvedValue({
+          data: {
+            event_id: eventId,
+            event_name: "Demo Day",
+            submission_time_start: null,
+            submission_time_cutoff: null,
+          },
+          error: null,
+        }),
+      };
+      // The event has no custom submission form.
+      const submissionFieldsQuery = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnThis(),
+        overrideTypes: jest.fn().mockResolvedValue({ data: [], error: null }),
+      };
+      const projectsTable = {
+        select: jest.fn().mockReturnValueOnce(existingProjectQuery),
+        // Anything that gets past validation would write next.
+        update: jest.fn(() => {
+          throw reachedWrite;
+        }),
+      };
+      const supabase = {
+        from: jest.fn((table: string) => {
+          if (table === "projects") return projectsTable;
+          if (table === "events") return eventsQuery;
+          if (table === "event_submission_fields") return submissionFieldsQuery;
+          throw new Error(`Unexpected table ${table}`);
+        }),
+      };
+      return { supabase, projectsTable };
+    }
+
+    const save = (supabase: unknown, input: Record<string, unknown>) =>
+      saveProjectSubmission(supabase as never, { mode: "update", projectId, input: input as never });
+
+    it.each([
+      ["projectUrl", "not a url", "Project URL"],
+      ["projectUrl", "javascript:alert(1)", "Project URL"],
+      ["videoUrl", "ftp://bad", "Demo video link"],
+    ])("rejects %s=%s on a submitted project before writing", async (field, value, label) => {
+      const { supabase, projectsTable } = setup({ submitted: true });
+
+      const result = await save(supabase, { [field]: value });
+
+      expect(result).toEqual({
+        error: `${label} must be a full web address starting with http:// or https://.`,
+        status: 400,
+      });
+      expect(projectsTable.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects extra links that are not http(s) on a submitted project", async () => {
+      const { supabase, projectsTable } = setup({ submitted: true });
+
+      const result = await save(supabase, { extraProjectUrls: ["https://ok.dev", "nope"] });
+
+      expect(result).toMatchObject({ status: 400, error: expect.stringContaining("Additional project link") });
+      expect(projectsTable.update).not.toHaveBeenCalled();
+    });
+
+    it("refuses to publish a draft whose stored link is invalid", async () => {
+      const { supabase, projectsTable } = setup({ submitted: false, video_url: "ftp://bad" });
+
+      const result = await save(supabase, { submitted: true });
+
+      expect(result).toMatchObject({ status: 400, error: expect.stringContaining("Demo video link") });
+      expect(projectsTable.update).not.toHaveBeenCalled();
+    });
+
+    it("lets a draft autosave a half-typed link", async () => {
+      const { supabase } = setup({ submitted: false });
+
+      await expect(save(supabase, { projectUrl: "git" })).rejects.toBe(reachedWrite);
+    });
+
+    it("lets a submitted project save valid links", async () => {
+      const { supabase } = setup({ submitted: true });
+
+      await expect(
+        save(supabase, { projectUrl: "https://github.com/acme/app", videoUrl: "https://youtu.be/abc" }),
+      ).rejects.toBe(reachedWrite);
+    });
+  });
+
   describe("project lead on update", () => {
     const buildUpdateSupabase = (contextusProjectId: string | null) => {
       const existingProjectQuery = {
