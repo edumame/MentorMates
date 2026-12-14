@@ -124,6 +124,7 @@ The [Playwright configuration](playwright.config.ts) starts a local development 
 | `supabase/` | Incremental database migrations and historical SQL assets. |
 | `e2e/` | Playwright browser tests. |
 | `scripts/` | Validation and integration utilities; inspect each before running it. |
+| `docs/` | Feature, payment and security notes, plus archived plans. See the [docs index](docs/README.md). |
 | `.github/workflows/` | CI and repository automation. |
 
 Unit tests are colocated with application code. [Generated database types](lib/database.types.ts) describe the expected schema but do not create it.
