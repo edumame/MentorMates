@@ -1,16 +1,13 @@
 import React from "react";
 import { SidebarLayout } from "@/components/layout/SidebarLayout";
-import { AuthNavbar } from "@/components/layout/AuthNavbar";
 
-export default function LearnLayout({
-    children,
-    }: {
-    children: React.ReactNode;
-    }) {
-    return (
-        <div >
-        <AuthNavbar />
-        <SidebarLayout>{children}</SidebarLayout>
-        </div>
-    );
+// Same shell as /learn (both render LearnLayout). The fixed AuthNavbar used
+// here before sat on top of SidebarLayout's own fixed frame and hid the page
+// heading; the sidebar (logo at top) and its mobile header replace it.
+export default function ChatLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <SidebarLayout showLogoInSidebar>{children}</SidebarLayout>;
 }

@@ -35,7 +35,7 @@ const assignedTicket = {
   assigned_at: "2026-01-02T00:00:00.000Z",
 };
 
-type FakeResponse = { ok: boolean; json: () => Promise<unknown> };
+type FakeResponse = { ok: boolean; status?: number; json: () => Promise<unknown> };
 
 const jsonResponse = (body: unknown, ok = true): FakeResponse => ({
   ok,
@@ -120,6 +120,86 @@ describe("EventTicket", () => {
   beforeEach(() => {
     mockToast.mockClear();
     mockSupabase();
+  });
+
+  describe("initial load always ends in a message (M13)", () => {
+    const signedOut = () =>
+      jest
+        .mocked(supabase.auth.getSession)
+        .mockResolvedValue({ data: { session: null } } as never);
+    const expectNoSpinner = () =>
+      expect(screen.queryByText("Loading tickets...")).not.toBeInTheDocument();
+
+    it("asks a signed-out visitor to sign in instead of spinning forever", async () => {
+      signedOut();
+      const fetchMock = mockFetch({
+        myTickets: [() => ticketsResponse()],
+        email: () => jsonResponse({}),
+      });
+
+      render(<EventTicket eventId="event-1" />);
+
+      expect(await screen.findByText("Sign in to see your tickets")).toBeInTheDocument();
+      expectNoSpinner();
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+        "href",
+        `/login?returnUrl=${encodeURIComponent(window.location.pathname)}`
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mockToast).not.toHaveBeenCalled();
+    });
+
+    it("treats a 401 from the API (expired server session) as signed out", async () => {
+      mockFetch({
+        myTickets: [() => ({ ...jsonResponse({ error: "Unauthorized" }, false), status: 401 })],
+        email: () => jsonResponse({}),
+      });
+
+      render(<EventTicket eventId="event-1" />);
+
+      expect(await screen.findByText("Sign in to see your tickets")).toBeInTheDocument();
+      expectNoSpinner();
+    });
+
+    it("shows the empty state when there are no tickets", async () => {
+      mockFetch({ myTickets: [() => ticketsResponse()], email: () => jsonResponse({}) });
+
+      render(<EventTicket eventId="event-1" />);
+
+      expect(await screen.findByText("No Tickets Found")).toBeInTheDocument();
+      expectNoSpinner();
+    });
+
+    it.each<[string, () => FakeResponse]>([
+      ["a non-OK response", () => jsonResponse({ error: "Failed to fetch tickets" }, false)],
+      ["a network error", () => { throw new Error("network down"); }],
+      ["a non-JSON body", () => ({ ok: true, json: async () => { throw new SyntaxError("Unexpected token <"); } })],
+    ])("shows an error with a working retry after %s", async (_label, failure) => {
+      const fetchMock = mockFetch({
+        myTickets: [failure, () => ticketsResponse(baseTicket)],
+        email: () => jsonResponse({}),
+      });
+
+      render(<EventTicket eventId="event-1" />);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load your tickets");
+      expectNoSpinner();
+
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+      expect(await screen.findByText(/Available Tickets \(1\)/)).toBeInTheDocument();
+      expect(callsTo(fetchMock, MY_TICKETS_URL)).toHaveLength(2);
+    });
+
+    it("shows the error state when the session lookup itself fails", async () => {
+      jest.mocked(supabase.auth.getSession).mockRejectedValue(new Error("storage unavailable"));
+      mockFetch({ myTickets: [() => ticketsResponse()], email: () => jsonResponse({}) });
+
+      render(<EventTicket eventId="event-1" />);
+
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expectNoSpinner();
+    });
   });
 
   it("confirms the assignment when the invitation email is sent", async () => {

@@ -32,6 +32,12 @@ import {
 } from "@/lib/types/wizard";
 import { validateWizardDetails } from "@/lib/events/wizard-details-validation";
 import {
+  TRACK_NAME_REQUIRED_MESSAGE,
+  isBlankTrackName,
+  unnamedTracksError,
+} from "@/lib/judging/track-name";
+import { getLoginRedirect } from "@/features/user/authentication/auth/AuthProvider";
+import {
   uploadEventCoverImage,
   validateCoverImage,
 } from "@/features/user/dashboards/dashboard/organizer/details/cover-image";
@@ -109,7 +115,9 @@ function NewEventPageInner() {
     const checkAccess = async () => {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData?.session) {
-        router.push("/login");
+        // /events/* is public in AuthProvider, so this page sends signed-out
+        // visitors to login itself and must carry the way back (returnUrl).
+        router.push(getLoginRedirect(window.location.pathname));
         return;
       }
       const userId = sessionData.session.user.id;
@@ -220,8 +228,18 @@ function NewEventPageInner() {
 
   // ── Create event (shared logic) ─────────────────────────────────────────
   // Moderation (approval/featured) is decided server-side, never sent from here.
+  // M7: every track needs a name before the event can be saved or published.
+  const tracksAreNamed = () => {
+    const nameError = unnamedTracksError(
+      event.tracks.filter((track) => isBlankTrackName(track.name)).length
+    );
+    if (!nameError) return true;
+    toast({ title: TRACK_NAME_REQUIRED_MESSAGE, description: nameError, variant: "destructive" });
+    return false;
+  };
+
   const createEvent = async (visibility: EventVisibility) => {
-    if (!detailsAreValid()) return null;
+    if (!detailsAreValid() || !tracksAreNamed()) return null;
 
     setCreating(true);
     try {

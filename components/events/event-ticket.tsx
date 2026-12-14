@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,38 @@ interface EventTicket {
   };
 }
 
+/** Every load ends in one of these; "loading" is never a resting state (M13). */
+type TicketLoadState = "loading" | "signed-out" | "error" | "ready";
+
+class TicketsUnauthorizedError extends Error {}
+
 interface EventTicketProps {
   eventId: string;
+}
+
+function TicketNotice({
+  title,
+  description,
+  role,
+  children,
+}: {
+  title: string;
+  description: string;
+  role?: "alert";
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col flex-1 px-2 md:px-4">
+      <Card>
+        <CardContent className="p-8 text-center" role={role}>
+          <Ticket className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">{title}</h3>
+          <p className="text-gray-600">{description}</p>
+          {children && <div className="mt-4">{children}</div>}
+        </CardContent>
+      </Card>
+    </div>
+  );
 }
 
 export function EventTicket({ eventId }: EventTicketProps) {
@@ -46,7 +76,7 @@ export function EventTicket({ eventId }: EventTicketProps) {
   // cleared once it succeeds, so a deliberate resend is a new email.
   const emailRequestIds = useRef<Record<string, string>>({});
   const [tickets, setTickets] = useState<EventTicket[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<TicketLoadState>("loading");
   const [assigning, setAssigning] = useState<string | null>(null);
   const [ticketEmails, setTicketEmails] = useState<Record<string, string>>({});
   const [user, setUser] = useState<User | null>(null);
@@ -54,38 +84,53 @@ export function EventTicket({ eventId }: EventTicketProps) {
 
   const fetchMyTickets = useCallback(async () => {
     const response = await fetch(`/api/events/${eventId}/my-tickets`);
-    const payload = await response.json();
-    if (!response.ok) {
-      throw new Error(payload.error || "Failed to load tickets");
+    if (response.status === 401) {
+      throw new TicketsUnauthorizedError("Sign in to see your tickets");
     }
-    return (payload.tickets || []) as EventTicket[];
+    // A non-JSON body (e.g. an HTML error page) is a failed load, not a crash.
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload) {
+      throw new Error(payload?.error || "Failed to load tickets");
+    }
+    return (Array.isArray(payload.tickets) ? payload.tickets : []) as EventTicket[];
   }, [eventId]);
 
-  useEffect(() => {
-    const fetchUserAndTickets = async () => {
-      // Get current user
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) return;
-
-      setUser(session.user);
-
+  const loadTickets = useCallback(
+    async (isCurrent: () => boolean = () => true) => {
+      setLoadState("loading");
+      let nextState: TicketLoadState = "ready";
+      let nextTickets: EventTicket[] = [];
+      let nextUser: User | null = null;
       try {
-        const tickets = await fetchMyTickets();
-        setTickets(tickets || []);
-      } catch {
-        toast({
-          title: "Error",
-          description: "Failed to load tickets",
-          variant: "destructive",
-        });
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) {
+          nextState = "signed-out";
+        } else {
+          nextUser = session.user;
+          nextTickets = await fetchMyTickets();
+        }
+      } catch (error) {
+        // The browser session can outlive the server one (expired cookie).
+        nextState =
+          error instanceof TicketsUnauthorizedError ? "signed-out" : "error";
       }
-      setLoading(false);
-    };
+      if (!isCurrent()) return;
+      setUser(nextState === "signed-out" ? null : nextUser);
+      setTickets(nextTickets);
+      setLoadState(nextState);
+    },
+    [fetchMyTickets]
+  );
 
-    fetchUserAndTickets();
-  }, [fetchMyTickets, toast]);
+  useEffect(() => {
+    let current = true;
+    void loadTickets(() => current);
+    return () => {
+      current = false;
+    };
+  }, [loadTickets]);
 
   const sendInvitationEmail = async (ticketId: string, recipient: string) => {
     // Get event and user info for email
@@ -265,10 +310,14 @@ export function EventTicket({ eventId }: EventTicketProps) {
     }
   };
 
-  if (loading) {
+  if (loadState === "loading") {
     return (
       <div className="flex flex-col flex-1 px-2 md:px-4">
-        <div className="flex items-center justify-center p-8">
+        <div
+          className="flex items-center justify-center p-8"
+          role="status"
+          aria-live="polite"
+        >
           <div className="flex items-center space-x-2">
             <Loader2 className="h-5 w-5 animate-spin text-blue-900" />
             <span>Loading tickets...</span>
@@ -278,21 +327,43 @@ export function EventTicket({ eventId }: EventTicketProps) {
     );
   }
 
+  if (loadState === "signed-out") {
+    // Only rendered after the client-side load, so window is available.
+    const returnUrl = encodeURIComponent(
+      `${window.location.pathname}${window.location.search}`
+    );
+    return (
+      <TicketNotice
+        title="Sign in to see your tickets"
+        description="Tickets you buy for this event appear here once you are signed in."
+      >
+        <Button asChild>
+          <a href={`/login?returnUrl=${returnUrl}`}>Sign in</a>
+        </Button>
+      </TicketNotice>
+    );
+  }
+
+  if (loadState === "error") {
+    return (
+      <TicketNotice
+        title="We couldn't load your tickets"
+        description="Something went wrong while loading your tickets. Check your connection and try again."
+        role="alert"
+      >
+        <Button variant="outline" onClick={() => void loadTickets()}>
+          Try again
+        </Button>
+      </TicketNotice>
+    );
+  }
+
   if (tickets.length === 0) {
     return (
-      <div className="flex flex-col flex-1 px-2 md:px-4">
-        <Card>
-          <CardContent className="p-8 text-center">
-            <Ticket className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
-              No Tickets Found
-            </h3>
-            <p className="text-gray-600">
-              You haven&apos;t purchased any tickets for this event.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <TicketNotice
+        title="No Tickets Found"
+        description="You haven't purchased any tickets for this event."
+      />
     );
   }
 

@@ -9,17 +9,8 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import {
-  Loader2,
-  CalendarClock,
-  ThumbsUp,
-  MessageSquarePlus,
-  MoreHorizontal,
-  ExternalLink,
-} from "lucide-react";
+import { Loader2, MoreHorizontal, ExternalLink } from "lucide-react";
 import { toast } from "@/lib/hooks/use-toast";
-import { Toaster } from "@/components/ui/toaster";
 import UserSearchWithInvite, {
   type TeamTagChange,
 } from "@/components/utils/UserSearchWithInvite";
@@ -39,7 +30,6 @@ import { getProjectVisibilityDescription } from "@/features/projects/components/
 import {
   buildEffectiveSubmissionFields,
   buildSubmissionFormValues,
-  findMissingRequiredSubmissionField,
   buildSubmissionAnswersPayload,
   normalizeSubmissionValue,
   splitUrlRows,
@@ -50,7 +40,8 @@ import type {
   IntakeFormAnswers,
   IntakeFormSchema,
 } from "@/features/intake-forms/types";
-import { CoverImageWithFallback } from "@/features/projects/components/displays/cover-image-with-fallback";
+import { ProjectPreviewCard } from "@/features/projects/components/forms/components/ProjectPreviewCard";
+import { findPublishBlocker } from "@/features/projects/components/forms/utils/publishValidation";
 import {
   ProjectFieldEntriesSection,
   type ProjectFieldEntriesSectionHandle,
@@ -666,6 +657,17 @@ export function NewProjectSubmissionFormSinglePage({
       toast({ title: "Check your links", description: invalidLink.message, variant: "destructive" });
       return;
     }
+    // Required fields are checked before the teammate prompt: asking about
+    // teammates is pointless while the form cannot be published.
+    const publishBlocker = findPublishBlocker({
+      projectName: formData.projectName,
+      fields: effectiveSubmissionFields,
+      values: submissionFieldValues,
+    });
+    if (publishBlocker) {
+      toast({ ...publishBlocker, variant: "destructive" });
+      return;
+    }
     if (
       !options?.skipSoloConfirm &&
       needsSoloConfirmation(validTeammates, participants)
@@ -675,31 +677,6 @@ export function NewProjectSubmissionFormSinglePage({
     }
     setShowSoloConfirm(false);
     setIsSubmitting(true);
-
-    if (formData.projectName.trim().length < 2) {
-      toast({
-        title: "Invalid Project Name",
-        description: "Project name must be at least 2 characters long.",
-        variant: "destructive",
-      });
-      setIsSubmitting(false);
-      return;
-    }
-
-    const missingRequiredField = findMissingRequiredSubmissionField(
-      effectiveSubmissionFields,
-      submissionFieldValues
-    );
-
-    if (missingRequiredField) {
-      toast({
-        title: "Missing required answer",
-        description: `Please answer "${missingRequiredField.label}" before publishing.`,
-        variant: "destructive",
-      });
-      setIsSubmitting(false);
-      return;
-    }
 
     if (!(await flushSave())) {
       setIsSubmitting(false);
@@ -955,7 +932,6 @@ export function NewProjectSubmissionFormSinglePage({
 
   return (
     <div className="min-h-full bg-gradient-to-br from-blue-100/45 via-transparent to-transparent sm:pb-8 pb-24">
-      <Toaster />
       {activeIntakeForm ? (
         <ParticipantIntakeDialog
           open={showIntakeDialog}
@@ -1083,7 +1059,9 @@ export function NewProjectSubmissionFormSinglePage({
                 </div>
               </div>
             </div>
-          <div className="flex items-start justify-between gap-[50px] sm:gap-[85px] flex-wrap-reverse sm:flex-nowrap">
+          {/* flex-wrap (not wrap-reverse): on mobile the form comes first and
+              the preview follows it. */}
+          <div data-testid="submission-form-layout" className="flex items-start justify-between gap-[50px] sm:gap-[85px] flex-wrap sm:flex-nowrap">
               {/* Left Side - Form */}
               <div className="flex-1 space-y-6">
                 <div className="space-y-1">
@@ -1314,84 +1292,14 @@ export function NewProjectSubmissionFormSinglePage({
               <div className="space-y-3">
                 {/* Preview Card */}
                 <div className="space-y-3">
-                  <div className="bg-white border border-[rgba(0,0,0,0.15)] rounded-xl overflow-hidden w-full sm:w-[339px]">
-                    {/* Cover Image */}
-                    <div className="aspect-[339/220] relative">
-                      {formData.coverImageUrl ? (
-                        <CoverImageWithFallback
-                          src={formData.coverImageUrl}
-                          alt="Cover"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-gray-200 to-gray-300" />
-                      )}
-                    </div>
-
-                    {/* Content */}
-                    <div className="p-6 space-y-3">
-                      <div className="space-y-4">
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-[22px] font-semibold text-black tracking-[-0.06em] leading-[1.4]">
-                              {formData.projectName || "Relief Map"}
-                            </h3>
-                            <Badge
-                              variant="secondary"
-                              className="bg-white border border-[rgba(0,0,0,0.15)] text-black rounded-full text-sm"
-                            >
-                              Draft
-                            </Badge>
-                            <Badge
-                              variant="secondary"
-                              className="bg-white border border-[rgba(0,0,0,0.15)] text-black rounded-full text-sm"
-                            >
-                              Owner
-                            </Badge>
-                          </div>
-                          <p className="text-base text-black line-clamp-2">
-                            {formData.projectDescription ||
-                              "Join the community and enter weekly raffles for free conference tickets and VIP upgrades, plus free credits for top AI and SaaS tools."}
-                          </p>
-                        </div>
-
-                        {/* Metadata */}
-                        <div className="flex items-center gap-3">
-                          <div className="flex items-center gap-1">
-                            <CalendarClock className="h-5 w-5 text-[#575d65]" />
-                            <span className="text-sm text-[#575d65]">
-                              {new Date().toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                              })}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <ThumbsUp className="h-5 w-5 text-[#575d65]" />
-                            <span className="text-sm text-[#575d65]">36</span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <MessageSquarePlus className="h-5 w-5 text-[#575d65]" />
-                            <span className="text-sm text-[#575d65]">2</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Team & Menu */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center -space-x-2">
-                          {[...Array(Math.min(totalMembers, 4))].map((_, i) => (
-                            <div
-                              key={i}
-                              className="w-10 h-10 rounded-full bg-gray-300 border-2 border-white"
-                            />
-                          ))}
-                        </div>
-                        <MoreHorizontal className="h-6 w-6 text-[#7f7f7f]" />
-                      </div>
-                    </div>
-                  </div>
+                  <ProjectPreviewCard
+                    projectName={formData.projectName}
+                    projectDescription={formData.projectDescription}
+                    coverImageUrl={formData.coverImageUrl}
+                    memberCount={totalMembers}
+                    statusLabel="Draft"
+                    date={new Date()}
+                  />
 
                   <button
                     onClick={handlePreviewClick}

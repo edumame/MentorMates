@@ -89,7 +89,11 @@ import {
 import { ProjectEventRemovedNote } from "@/features/projects/components/displays/ProjectEventRemovedNote";
 import { getProjectFeedbackUrl } from "@/features/projects/utils/feedback-url";
 import { ProjectPrivateShareNotice } from "@/features/projects/components/displays/ProjectPrivateShareNotice";
-import { getProjectTeamDisplayMembers } from "@/features/projects/utils/team-display";
+import {
+  formatTeamMemberCount,
+  getProjectTeamDisplayMembers,
+  getProjectTeamMemberCount,
+} from "@/features/projects/utils/team-display";
 import { parseUtcTimestamp } from "@/lib/utils/parse-utc-timestamp";
 
 interface EventParticipant {
@@ -889,7 +893,6 @@ export default function ProjectPage() {
 
   const isLead =
     session?.user?.email?.toLowerCase() === project.lead_email?.toLowerCase();
-  const totalMembers = (project.teammates?.length || 0) + 1;
   // Same server-resolved roster as the public route. Emails are shown only
   // when the API included them, i.e. to team members, the event's organizers
   // and admins (project_team_emails); other signed-in viewers see names only.
@@ -900,6 +903,9 @@ export default function ProjectPage() {
       participants.map((p) => [p.email.toLowerCase(), p.display_name])
     )
   );
+  // Shared with the public route: counts the roster shown under "Meet the
+  // team", not `teammates` (unreadable for viewers outside the team).
+  const totalMembers = getProjectTeamMemberCount(teamMembers);
 
   const feedbackUrl = getProjectFeedbackUrl(project.id);
 
@@ -974,7 +980,7 @@ export default function ProjectPage() {
                 >
                   <div className="font-normal flex items-center gap-1">
                     <Users className="h-5 w-5" />
-                    <span className="text-sm">{totalMembers} members</span>
+                    <span className="text-sm">{formatTeamMemberCount(totalMembers)}</span>
                   </div>
                 </Badge>
               </div>

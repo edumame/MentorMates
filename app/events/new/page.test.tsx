@@ -37,6 +37,26 @@ jest.mock("./components/WizardShell", () => ({
   }: {
     setEvent: (update: (prev: WizardEventData) => WizardEventData) => void;
   }) => (
+    <>
+    <button
+      onClick={() =>
+        setEvent((prev) => ({
+          ...prev,
+          tracks: [
+            {
+              client_id: "track-1",
+              name: mockTrackName,
+              description: "",
+              label: "",
+              prizes: [],
+              criteria: [],
+            },
+          ],
+        }))
+      }
+    >
+      add track
+    </button>
     <button
       onClick={() =>
         setEvent((prev) => ({
@@ -58,9 +78,11 @@ jest.mock("./components/WizardShell", () => ({
     >
       fill event
     </button>
+    </>
   ),
 }));
 
+let mockTrackName = "";
 const oldFetch = global.fetch;
 const fetchMock = jest.fn();
 
@@ -158,5 +180,87 @@ describe("NewEventPage submission field save", () => {
     await saveDraft();
 
     expect(titles()).toEqual(["Event saved as draft"]);
+  });
+});
+
+describe("NewEventPage track names (M7)", () => {
+  it.each([[""], ["   "]])("does not create an event with a track named %p", async (name) => {
+    mockFieldsSave(() => Promise.resolve({ ok: true, json: async () => ({ fields: [] }) }));
+    render(<NewEventPage />);
+    fireEvent.click(await screen.findByText("fill event"));
+    mockTrackName = name;
+    fireEvent.click(screen.getByText("add track"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Save Draft"));
+    });
+
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Track name is required",
+        description: "Give the unnamed track a name before saving.",
+        variant: "destructive",
+      }),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("creates the event once the track is named", async () => {
+    mockFieldsSave(() => Promise.resolve({ ok: true, json: async () => ({ fields: [] }) }));
+    render(<NewEventPage />);
+    fireEvent.click(await screen.findByText("fill event"));
+    mockTrackName = "Best Overall";
+    fireEvent.click(screen.getByText("add track"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Save Draft"));
+    });
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/events/hack/overview"));
+    const [, init] = fetchMock.mock.calls.find(([url]) => url === "/api/events")!;
+    expect(JSON.parse(init.body).event.tracks[0].name).toBe("Best Overall");
+  });
+});
+
+describe("NewEventPage signed-out redirect", () => {
+  const { supabase } = jest.requireMock("@/lib/supabase") as {
+    supabase: { auth: { getSession: jest.Mock } };
+  };
+
+  afterEach(() => {
+    window.history.pushState({}, "", "/");
+  });
+
+  it("sends a signed-out visitor to login with a returnUrl back to the wizard", async () => {
+    window.history.pushState({}, "", "/events/new");
+    supabase.auth.getSession.mockResolvedValueOnce({ data: { session: null } });
+
+    render(<NewEventPage />);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/login?returnUrl=%2Fevents%2Fnew"),
+    );
+    expect(screen.queryByText("fill event")).not.toBeInTheDocument();
+  });
+
+  it("keeps the query string in the returnUrl", async () => {
+    window.history.pushState({}, "", "/events/new?template=hackathon&step=2");
+    supabase.auth.getSession.mockResolvedValueOnce({ data: { session: null } });
+
+    render(<NewEventPage />);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/login?returnUrl=%2Fevents%2Fnew%3Ftemplate%3Dhackathon%26step%3D2",
+      ),
+    );
+  });
+
+  it("does not redirect a signed-in organizer", async () => {
+    window.history.pushState({}, "", "/events/new");
+
+    render(<NewEventPage />);
+
+    expect(await screen.findByText("fill event")).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 });

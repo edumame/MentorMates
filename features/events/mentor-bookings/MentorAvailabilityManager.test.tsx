@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MentorAvailabilityManager } from "./MentorAvailabilityManager";
-import { defaultSlotWindow } from "./utils";
+import { defaultSlotWindow, resolveEventWindow } from "./utils";
 
 const toast = jest.fn();
 
@@ -18,6 +18,23 @@ function toLocalInputValue(value: string) {
     [pad(date.getHours()), pad(date.getMinutes())].join(":");
 }
 
+const DAY_MS = 24 * 3600_000;
+const pad2 = (part: number) => part.toString().padStart(2, "0");
+/** Local YYYY-MM-DD, `days` from today - how events.event_date is stored. */
+function dateOnly(days: number) {
+  const date = new Date(Date.now() + days * DAY_MS);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+// The audit's M8 setup: submissions already open, the event a week away.
+const upcomingEvent = {
+  event_date: dateOnly(7),
+  submission_time_start: new Date(Date.now() - 2 * DAY_MS).toISOString(),
+  submission_time_cutoff: new Date(Date.now() + 9 * DAY_MS).toISOString(),
+};
+let mockEventRow: Record<string, string | null> = upcomingEvent;
+const suggestedSlot = () => defaultSlotWindow(resolveEventWindow(mockEventRow));
+
 const mockSupabase = {
   auth: {
     getUser: jest.fn(async () => ({
@@ -33,10 +50,7 @@ const mockSupabase = {
       select: jest.fn(() => ({
         eq: jest.fn(() => ({
           maybeSingle: jest.fn(async () => ({
-            data: {
-              submission_time_start: "2026-05-01T13:30:00.000Z",
-              submission_time_cutoff: "2026-05-01T21:00:00.000Z",
-            },
+            data: mockEventRow,
             error: null,
           })),
         })),
@@ -58,6 +72,7 @@ describe("MentorAvailabilityManager", () => {
 
   beforeEach(() => {
     toast.mockReset();
+    mockEventRow = upcomingEvent;
     mockSupabase.auth.getUser.mockClear();
     mockSupabase.from.mockClear();
     global.fetch = jest.fn().mockResolvedValue({
@@ -70,12 +85,12 @@ describe("MentorAvailabilityManager", () => {
     global.fetch = originalFetch;
   });
 
-  it("defaults to a one-hour slot (not the whole submission window) and still lets mentors edit it", async () => {
+  it("defaults to a one-hour slot on the event date (not today, not the whole submission window) and still lets mentors edit it", async () => {
     const user = userEvent.setup();
-    const suggested = defaultSlotWindow({
-      start: "2026-05-01T13:30:00.000Z",
-      end: "2026-05-01T21:00:00.000Z",
-    });
+    const suggested = suggestedSlot();
+    expect(toLocalInputValue(suggested.start.toISOString())).toBe(
+      `${upcomingEvent.event_date}T10:00`
+    );
     const expectedStart = toLocalInputValue(suggested.start.toISOString());
     const expectedEnd = toLocalInputValue(suggested.end.toISOString());
 
@@ -121,10 +136,7 @@ describe("MentorAvailabilityManager", () => {
       render(<MentorAvailabilityManager eventId="event-1" />);
 
       // Wait for the suggested one-hour slot, so the form is ready to submit.
-      const suggested = defaultSlotWindow({
-        start: "2026-05-01T13:30:00.000Z",
-        end: "2026-05-01T21:00:00.000Z",
-      });
+      const suggested = suggestedSlot();
       await screen.findByDisplayValue(
         toLocalInputValue(suggested.start.toISOString())
       );
@@ -174,6 +186,90 @@ describe("MentorAvailabilityManager", () => {
       await user.keyboard("{Enter}");
 
       expect(postedMaxBookings()).toEqual([]);
+    });
+  });
+
+  describe("event window (M8)", () => {
+    const postCalls = () =>
+      (global.fetch as jest.Mock).mock.calls.filter(([, init]) => init?.method === "POST");
+
+    async function setSlot(user: ReturnType<typeof userEvent.setup>, start: string, end: string) {
+      const startInput = screen.getByLabelText("Start");
+      const endInput = screen.getByLabelText("End");
+      await user.clear(startInput);
+      await user.type(startInput, start);
+      await user.clear(endInput);
+      await user.type(endInput, end);
+    }
+
+    it("rejects a slot today for an event a week away without calling the API", async () => {
+      const user = userEvent.setup();
+      render(<MentorAvailabilityManager eventId="event-1" />);
+      await screen.findByDisplayValue(`${upcomingEvent.event_date}T10:00`);
+
+      const tomorrow = dateOnly(1);
+      await setSlot(user, `${tomorrow}T12:00`, `${tomorrow}T13:00`);
+      await user.click(screen.getByRole("button", { name: "Add slot" }));
+
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({
+            description: expect.stringMatching(/before the event/),
+            variant: "destructive",
+          })
+        )
+      );
+      expect(postCalls()).toHaveLength(0);
+    });
+
+    it("rejects a slot long after the event ends", async () => {
+      const user = userEvent.setup();
+      render(<MentorAvailabilityManager eventId="event-1" />);
+      await screen.findByDisplayValue(`${upcomingEvent.event_date}T10:00`);
+
+      const later = dateOnly(30);
+      await setSlot(user, `${later}T12:00`, `${later}T13:00`);
+      await user.click(screen.getByRole("button", { name: "Add slot" }));
+
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({ description: expect.stringMatching(/after the event/) })
+        )
+      );
+      expect(postCalls()).toHaveLength(0);
+    });
+
+    it("posts a slot on the event date", async () => {
+      const user = userEvent.setup();
+      render(<MentorAvailabilityManager eventId="event-1" />);
+      await screen.findByDisplayValue(`${upcomingEvent.event_date}T10:00`);
+
+      await user.click(screen.getByRole("button", { name: "Add slot" }));
+
+      await waitFor(() => expect(postCalls()).toHaveLength(1));
+      const body = JSON.parse(postCalls()[0][1].body);
+      expect(body.start_time).toBe(suggestedSlot().start.toISOString());
+    });
+
+    it("does not claim the suggestion is during the hackathon once the event is over", async () => {
+      mockEventRow = {
+        event_date: dateOnly(-30),
+        submission_time_start: new Date(Date.now() - 30 * DAY_MS).toISOString(),
+        submission_time_cutoff: new Date(Date.now() - 28 * DAY_MS).toISOString(),
+      };
+      render(<MentorAvailabilityManager eventId="event-1" />);
+
+      expect(await screen.findByText(/Slots must fall during the event/)).toBeInTheDocument();
+      expect(screen.queryByText(/one-hour slot during the hackathon/)).not.toBeInTheDocument();
+    });
+
+    it("makes no claim about the event when it has no dates", async () => {
+      mockEventRow = { event_date: null, submission_time_start: null, submission_time_cutoff: null };
+      render(<MentorAvailabilityManager eventId="event-1" />);
+
+      await screen.findByDisplayValue(toLocalInputValue(suggestedSlot().start.toISOString()));
+      expect(screen.queryByText(/during the (hackathon|event)/)).not.toBeInTheDocument();
+      expect(screen.getByText(/Add several shorter slots/)).toBeInTheDocument();
     });
   });
 

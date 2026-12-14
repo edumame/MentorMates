@@ -20,6 +20,8 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
+import { supabase } from "@/lib/supabase";
+import { getFeedbackInboxEmptyState } from "@/lib/config/role-empty-states";
 
 interface FeedbackItem {
   id: string;
@@ -78,6 +80,41 @@ export default function FeedbackPage() {
     };
     fetchFeedback();
   }, [currentPage]);
+
+  // Event roles pick the empty-state copy: mentors, judges and organizers are
+  // not told to submit a project. If they cannot be loaded the participant
+  // copy is used; the empty state waits for them so the copy never flips.
+  const [eventRoles, setEventRoles] = useState<string[]>([]);
+  const [eventRolesLoaded, setEventRolesLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const fetchEventRoles = async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.user?.id) return;
+        const { data, error } = await supabase
+          .from("user_event_roles")
+          .select("role")
+          .eq("user_id", session.user.id);
+        if (error) throw error;
+        if (active) setEventRoles((data ?? []).map((row) => row.role));
+      } catch (err) {
+        console.error("Error loading event roles:", err);
+      } finally {
+        if (active) setEventRolesLoaded(true);
+      }
+    };
+    void fetchEventRoles();
+    return () => {
+      active = false;
+    };
+  }, []);
+  const emptyState = useMemo(
+    () => getFeedbackInboxEmptyState(eventRoles),
+    [eventRoles]
+  );
 
   const unreadCount = useMemo(
     () => feedbackList.filter((f) => !f.isRead).length,
@@ -151,14 +188,14 @@ export default function FeedbackPage() {
             )}
           </div>
 
-          {isLoading && (
+          {(isLoading || (!eventRolesLoaded && feedbackList.length === 0)) && (
             <div className="flex items-center justify-center py-12">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900" />
             </div>
           )}
 
           {/* Empty state */}
-          {!isLoading && feedbackList.length === 0 && (
+          {!isLoading && eventRolesLoaded && feedbackList.length === 0 && (
             <div className="flex flex-col items-center justify-center py-20 sm:py-40 px-4 border border-dashed border-[rgba(0,0,0,0.15)] rounded-[20px]">
               <div className="max-w-md text-center">
                 <div className="mx-auto w-24 h-24 bg-gradient-to-br from-blue-50 to-blue-100 rounded-full flex items-center justify-center mb-6">
@@ -167,20 +204,23 @@ export default function FeedbackPage() {
 
                 {/* Heading */}
                 <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-                  No feedback received yet
+                  {emptyState.title}
                 </h2>
 
                 {/* Description */}
                 <p className="text-gray-600 mb-4 leading-relaxed">
-                  Go join an event, submit a project and collect feedback from
-                  mentors and peers to improve your work!
+                  {emptyState.description}
                 </p>
-                <Button
-                  asChild
-                  className="bg-blue-400 hover:bg-blue-600 text-white px-6 py-3 h-auto"
-                >
-                  <Link href="/events">Explore event</Link>
-                </Button>
+                {emptyState.action && (
+                  <Button
+                    asChild
+                    className="bg-blue-400 hover:bg-blue-600 text-white px-6 py-3 h-auto"
+                  >
+                    <Link href={emptyState.action.href}>
+                      {emptyState.action.label}
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
           )}

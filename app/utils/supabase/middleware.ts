@@ -70,3 +70,23 @@ export async function updateSession(request: NextRequest) {
 
   return supabaseResponse
 }
+
+/**
+ * Read-only client for middleware lookups that run after updateSession (which
+ * has already refreshed the token and written it back onto the request
+ * cookies). It never writes cookies, so it cannot disturb that refresh.
+ */
+export function createMiddlewareReadClient(request: NextRequest) {
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll()
+        },
+        setAll() {},
+      },
+    }
+  )
+}

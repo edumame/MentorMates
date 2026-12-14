@@ -1,3 +1,4 @@
+import { UNNAMED_TRACK_LABEL } from "@/lib/judging/track-name";
 import {
   buildJudgeProjectPairs,
   getAssignableTracks,
@@ -65,7 +66,7 @@ describe("getAssignableTracks", () => {
     expect(tracks).toEqual([
       { track_id: "track-a", name: "AI", projectCount: 2 },
       { track_id: "track-b", name: "Backend", projectCount: 1 },
-      { track_id: "track-c", name: "Unnamed Track", projectCount: 1 },
+      { track_id: "track-c", name: UNNAMED_TRACK_LABEL, projectCount: 1 },
     ]);
   });
 

@@ -17,6 +17,7 @@ import {
 import { useAdmin } from "@/lib/hooks/use-admin";
 import { useNotificationData } from "@/components/layout/NotificationPopoverContent";
 import posthog from "posthog-js";
+import { useAccountDisplayName } from "@/features/user/profiles/account-display-name";
 import { useRedirect } from "@/features/user/authentication/redirect/RedirectProvider";
 
 interface AuthNavbarRightProps {
@@ -29,6 +30,8 @@ export function AuthNavbarRight({ className }: AuthNavbarRightProps) {
   const [session, setSession] = useState<Session | null>(null);
   const { needsProfileCompletion } = useNotificationData();
   const isAdmin = useAdmin();
+  // user_profiles.display_name (what the profile page edits), not auth metadata.
+  const accountDisplayName = useAccountDisplayName(session?.user);
 
   useEffect(() => {
     supabase.auth
@@ -71,9 +74,7 @@ export function AuthNavbarRight({ className }: AuthNavbarRightProps) {
               <div className="px-2 pb-3">
                 <div className="flex items-center gap-2">
                   <p className="text-xl font-bold leading-tight">
-                    {session.user.user_metadata?.full_name ||
-                      session.user.user_metadata?.name ||
-                      session.user.email?.split("@")[0]}
+                    {accountDisplayName}
                   </p>
                   {isAdmin && (
                     <span className="text-sm rounded-full bg-blue-100 text-blue-700 px-3 py-0.5">

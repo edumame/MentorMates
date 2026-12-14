@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { Session } from "@supabase/supabase-js";
 import { useRedirect } from "@/features/user/authentication/redirect/RedirectProvider";
+import { markdownToPlainText } from "@/lib/utils/markdown-text";
+import { formatTeamMemberCount } from "@/features/projects/utils/team-display";
 
 interface Project {
   id: string;
@@ -233,12 +235,12 @@ export default function JoinProjectPage() {
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               {project.project_name}
             </h2>
-            <p className="text-gray-600 mb-4">{project.project_description}</p>
+            <p className="text-gray-600 mb-4">{markdownToPlainText(project.project_description)}</p>
             
             <div className="flex items-center justify-center gap-4 text-sm text-gray-500">
               <div className="flex items-center gap-1">
                 <Users className="h-4 w-4" />
-                <span>{totalMembers} members</span>
+                <span>{formatTeamMemberCount(totalMembers)}</span>
               </div>
               <div className="flex items-center gap-1">
                 <Calendar className="h-4 w-4" />

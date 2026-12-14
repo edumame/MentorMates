@@ -8,6 +8,7 @@ import ProjectBoard from "@/features/projects/components/displays/ProjectBoard/P
 import { Project, ProjectBoardContext } from "@/lib/types";
 import { DiscordCTA } from "@/components/ui/discord-cta";
 import { Footer } from "@/components/layout/Footer";
+import { PublicNavbarOffset } from "@/components/layout/PublicNavbarOffset";
 import { useAuth } from "@/features/user/authentication/auth/AuthContext";
 import { PublicProjectsGallery } from "@/features/projects/components/displays/PublicProjectsGallery/PublicProjectsGallery";
 import { EventSearchInput } from "@/components/ui/event-search-input";
@@ -118,7 +119,11 @@ export default function ProjectsPage() {
   }
 
   if (!session) {
-    return <PublicProjectsGallery />;
+    return (
+      <PublicNavbarOffset>
+        <PublicProjectsGallery />
+      </PublicNavbarOffset>
+    );
   }
 
   return (

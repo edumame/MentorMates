@@ -26,6 +26,7 @@ import {
 } from "@/lib/projects/team-members";
 import { getTeamEmails } from "@/lib/projects/membership";
 import { PROJECT_CLIENT_COLUMNS } from "@/lib/projects/columns";
+import { canViewEventProjects } from "@/lib/projects/route-access";
 
 type OrganizerProjectRow = {
   id: string;
@@ -173,38 +174,6 @@ async function fetchIsFinalist(
     // Service key may not exist in local dev; finalist status is best-effort.
     return false;
   }
-}
-
-/**
- * Public-mode listings are open for public events. Members of a non-public
- * (e.g. private) event may use the same email-free listing — popular voting
- * and galleries call public=true for every viewer, and a members-only event
- * must not look empty to its own participants.
- */
-async function canViewEventProjects(
-  supabase: Awaited<ReturnType<typeof createSupabaseClient>>,
-  eventId: string | null | undefined
-): Promise<boolean> {
-  if (!eventId) return false;
-  const { data: eventMeta, error: eventMetaError } = await supabase
-    .from("events")
-    .select("visibility")
-    .eq("event_id", eventId)
-    .maybeSingle();
-  if (eventMetaError || !eventMeta) return false;
-  if (eventMeta.visibility === "public") return true;
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return false;
-  const { data: roles, error: roleError } = await supabase
-    .from("user_event_roles")
-    .select("role")
-    .eq("event_id", eventId)
-    .eq("user_id", user.id)
-    .limit(1);
-  return !roleError && (roles?.length ?? 0) > 0;
 }
 
 export async function GET(request: NextRequest) {

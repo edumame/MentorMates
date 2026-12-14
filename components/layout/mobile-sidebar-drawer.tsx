@@ -71,7 +71,7 @@ export function MobileSidebarDrawer({ showLogoInSidebar }: MobileSidebarDrawerPr
 }
 
 function MobileHeaderActions() {
-  const { needsProfileCompletion } = useNotificationData();
+  const { hasNotifications } = useNotificationData();
 
   return (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -86,7 +86,7 @@ function MobileHeaderActions() {
           >
             <span className="relative inline-flex">
               <NotificationsNone className="h-6 w-6" />
-              {needsProfileCompletion ? (
+              {hasNotifications ? (
                 <span
                   className="absolute right-0 top-0 h-2 w-2 translate-x-px -translate-y-px rounded-full bg-red-500"
                   aria-hidden

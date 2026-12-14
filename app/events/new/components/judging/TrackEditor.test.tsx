@@ -34,6 +34,26 @@ describe("TrackEditor", () => {
     expect(latestEvent.tracks[0].client_id).toBe(originalClientId);
   });
 
+  it("flags an unnamed track as required and shows the shared fallback label (M7)", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole("button", { name: /add new track/i }));
+    const nameInput = screen.getByLabelText("Track Name");
+
+    expect(screen.getByText("Untitled Track")).toBeInTheDocument();
+    expect(screen.getByText("Track name is required")).toBeInTheDocument();
+    expect(nameInput).toBeInvalid();
+
+    await user.type(nameInput, "   ");
+    expect(screen.getByText("Track name is required")).toBeInTheDocument();
+
+    await user.type(nameInput, "Best AI");
+    expect(screen.queryByText("Track name is required")).not.toBeInTheDocument();
+    expect(screen.queryByText("Untitled Track")).not.toBeInTheDocument();
+    expect(nameInput).toBeValid();
+  });
+
   it("lets rubric numbers be cleared and retyped", async () => {
     const user = userEvent.setup();
     render(<Harness />);

@@ -62,7 +62,13 @@ describe("hasOpenMentorBookings", () => {
   });
 });
 
-import { defaultSlotWindow, formatSlotRange, validateSlotTimes } from "./utils";
+import {
+  DEFAULT_SLOT_START_HOUR,
+  defaultSlotWindow,
+  formatSlotRange,
+  resolveEventWindow,
+  validateSlotTimes,
+} from "./utils";
 
 describe("validateSlotTimes", () => {
   const now = Date.parse("2026-11-08T12:00:00Z");
@@ -93,6 +99,109 @@ describe("defaultSlotWindow", () => {
   it("uses the event window start when it is later", () => {
     const { start } = defaultSlotWindow({ start: "2026-12-01T09:00:00Z", end: null }, new Date("2026-11-08T12:34:00Z"));
     expect(start.toISOString()).toBe("2026-12-01T09:00:00.000Z");
+  });
+});
+
+describe("resolveEventWindow (M8)", () => {
+  const localMidnight = (y: number, m: number, d: number) => new Date(y, m - 1, d);
+
+  it("starts on the event date even when submissions opened earlier", () => {
+    const window = resolveEventWindow({
+      event_date: "2026-12-21",
+      submission_time_start: "2026-12-01T00:00:00Z",
+      submission_time_cutoff: "2026-12-23T18:00:00Z",
+    });
+    expect(window.start).toBe(localMidnight(2026, 12, 21).toISOString());
+    expect(window.end).toBe("2026-12-23T18:00:00.000Z");
+    const preferred = new Date(window.preferredStart!);
+    expect(preferred.getHours()).toBe(DEFAULT_SLOT_START_HOUR);
+    expect(preferred.getDate()).toBe(21);
+  });
+
+  it("prefers the kick-off time when submissions open during the event", () => {
+    const kickoff = new Date(2026, 11, 21, 18, 0).toISOString();
+    const window = resolveEventWindow({
+      event_date: "2026-12-21",
+      submission_time_start: kickoff,
+      submission_time_cutoff: new Date(2026, 11, 22, 18, 0).toISOString(),
+    });
+    expect(window.preferredStart).toBe(kickoff);
+  });
+
+  it("is open-ended without a cutoff", () => {
+    const window = resolveEventWindow({ event_date: "2026-12-21", submission_time_start: null, submission_time_cutoff: null });
+    expect(window.start).toBe(localMidnight(2026, 12, 21).toISOString());
+    expect(window.end).toBeNull();
+  });
+
+  it("never ends before the end of the event day (stale cutoff)", () => {
+    const window = resolveEventWindow({
+      event_date: "2026-12-21",
+      submission_time_cutoff: "2026-12-01T00:00:00Z",
+    });
+    expect(window.end).toBe(localMidnight(2026, 12, 22).toISOString());
+  });
+
+  it("falls back to the submission window for rows without a usable event date", () => {
+    for (const event_date of [null, undefined, "", "not a date"]) {
+      expect(
+        resolveEventWindow({
+          event_date,
+          submission_time_start: "2026-12-01T09:00:00Z",
+          submission_time_cutoff: "2026-12-02T09:00:00Z",
+        })
+      ).toEqual({
+        start: "2026-12-01T09:00:00.000Z",
+        end: "2026-12-02T09:00:00.000Z",
+        preferredStart: "2026-12-01T09:00:00.000Z",
+      });
+    }
+  });
+
+  it("accepts a full timestamp event date", () => {
+    const window = resolveEventWindow({ event_date: "2026-12-21T15:00:00Z", submission_time_cutoff: "2026-12-22T15:00:00Z" });
+    expect(window.start).toBe("2026-12-21T15:00:00.000Z");
+    expect(window.preferredStart).toBe("2026-12-21T15:00:00.000Z");
+  });
+
+  it("is fully unknown for a missing event or no dates", () => {
+    const unknown = { start: null, end: null, preferredStart: null };
+    expect(resolveEventWindow(null)).toEqual(unknown);
+    expect(resolveEventWindow({})).toEqual(unknown);
+  });
+
+  it("rejects today's slot for an event a week away and accepts one on the day", () => {
+    const now = new Date(2026, 11, 14, 11, 30);
+    const window = resolveEventWindow({
+      event_date: "2026-12-21",
+      submission_time_start: "2026-12-01T00:00:00Z",
+      submission_time_cutoff: null,
+    });
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+    expect(validateSlotTimes(at(14, 12), at(14, 13), window, now.getTime())).toMatch(/before the event/);
+    expect(validateSlotTimes(at(21, 12), at(21, 13), window, now.getTime())).toBeNull();
+
+    const suggested = defaultSlotWindow(window, now);
+    expect(suggested.start.toISOString()).toBe(at(21, DEFAULT_SLOT_START_HOUR));
+    expect(suggested.duringEvent).toBe(true);
+    expect(validateSlotTimes(suggested.start.toISOString(), suggested.end.toISOString(), window, now.getTime())).toBeNull();
+  });
+});
+
+describe("defaultSlotWindow duringEvent", () => {
+  const window = { start: "2026-11-09T09:00:00Z", end: "2026-11-10T18:00:00Z" };
+  it.each([
+    ["before the event", "2026-11-01T12:34:00Z", "2026-11-09T09:00:00.000Z", true],
+    ["mid-event", "2026-11-09T12:34:00Z", "2026-11-09T13:00:00.000Z", true],
+    ["in the last hour", "2026-11-10T17:20:00Z", "2026-11-10T18:00:00.000Z", false],
+    ["after the event", "2026-11-20T12:34:00Z", "2026-11-20T13:00:00.000Z", false],
+  ])("%s", (_label, now, expectedStart, duringEvent) => {
+    const suggested = defaultSlotWindow(window, new Date(now));
+    expect(suggested.start.toISOString()).toBe(expectedStart);
+    expect(suggested.duringEvent).toBe(duringEvent);
+  });
+  it("is false when the event has no dates", () => {
+    expect(defaultSlotWindow({ start: null, end: null }, new Date("2026-11-08T12:34:00Z")).duringEvent).toBe(false);
   });
 });
 

@@ -11,6 +11,11 @@ import { useAuth } from "@/features/user/authentication/auth/AuthContext";
 import { CreateEventModal } from "@/components/events/create-event-modal";
 import { EventsList } from "@/components/events/events-list";
 import { parseEventDateLocal } from "@/lib/utils/date";
+import {
+  bucketForEventDate,
+  startOfLocalDay,
+  type DateBucket,
+} from "@/lib/events/date-bucket";
 import { cn } from "@/lib/utils";
 import { EventRow, type EventWithRole } from "@/components/events/event-row";
 import { DEFAULT_PAGE_SIZE } from "@/lib/config/constants";
@@ -47,8 +52,6 @@ function bucketForLocation(loc: string | undefined): string | null {
   return "other";
 }
 
-type DateBucket = "today" | "tomorrow" | "thisWeek" | "nextWeek" | "later" | "past";
-
 const DATE_BUCKET_LABEL: Record<DateBucket, string> = {
   today: "Today",
   tomorrow: "Tomorrow",
@@ -71,23 +74,6 @@ export function matchesEventSearch(
     event.event_name.toLowerCase().includes(term) ||
     (event.location ?? "").toLowerCase().includes(term)
   );
-}
-
-function startOfDay(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-function bucketForDate(eventDate: string): DateBucket {
-  const parsed = parseEventDateLocal(eventDate);
-  if (!parsed) return "later";
-  const dayMs = 24 * 60 * 60 * 1000;
-  const diff = Math.round((startOfDay(parsed) - startOfDay(new Date())) / dayMs);
-  if (diff < 0) return "past";
-  if (diff === 0) return "today";
-  if (diff === 1) return "tomorrow";
-  if (diff <= 7) return "thisWeek";
-  if (diff <= 14) return "nextWeek";
-  return "later";
 }
 
 function sameDay(a: Date, b: Date) {
@@ -201,9 +187,9 @@ export function EventsPageClient({
       if (dateRange.start) {
         const parsed = parseEventDateLocal(event.event_date);
         if (!parsed) return false;
-        const eventStart = startOfDay(parsed);
-        const rangeStart = startOfDay(dateRange.start);
-        const rangeEnd = startOfDay(dateRange.end ?? dateRange.start);
+        const eventStart = startOfLocalDay(parsed);
+        const rangeStart = startOfLocalDay(dateRange.start);
+        const rangeEnd = startOfLocalDay(dateRange.end ?? dateRange.start);
         if (eventStart < rangeStart || eventStart > rangeEnd) return false;
       }
       return true;
@@ -228,7 +214,7 @@ export function EventsPageClient({
     const featuredIds = new Set(featuredEvents.map((e) => e.event_id));
     for (const e of filteredEvents) {
       if (featuredIds.has(e.event_id)) continue;
-      buckets[bucketForDate(e.event_date)].push(e);
+      buckets[bucketForEventDate(e.event_date)].push(e);
     }
     for (const k of Object.keys(buckets) as DateBucket[]) {
       buckets[k].sort((a, b) => {
@@ -637,9 +623,9 @@ function MiniCalendar({
           const key = `${c.date.getFullYear()}-${c.date.getMonth()}-${c.date.getDate()}`;
           const hasEvent = eventDates.has(key);
           const isToday = sameDay(c.date, today);
-          const cellTime = startOfDay(c.date);
-          const startTime = rangeStart ? startOfDay(rangeStart) : null;
-          const endTime = rangeEnd ? startOfDay(rangeEnd) : null;
+          const cellTime = startOfLocalDay(c.date);
+          const startTime = rangeStart ? startOfLocalDay(rangeStart) : null;
+          const endTime = rangeEnd ? startOfLocalDay(rangeEnd) : null;
           const inRange =
             startTime !== null &&
             endTime !== null &&

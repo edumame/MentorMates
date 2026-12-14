@@ -4,6 +4,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CompactScoringForm } from "./CompactScoringForm";
 import type { EventScoringConfig } from "@/lib/types";
 
+import { randomUUID } from "node:crypto";
+
+// jsdom's crypto has no randomUUID; "Add new track" relies on it.
+Object.defineProperty(globalThis.crypto, "randomUUID", {
+  value: randomUUID,
+  configurable: true,
+});
+
 const toast = jest.fn();
 const from = jest.fn();
 
@@ -210,6 +218,96 @@ describe("CompactScoringForm", () => {
         eq: jest.fn(),
       }),
     }));
+  });
+
+  describe("track name is required (M7)", () => {
+    const configWith = (...names: string[]): EventScoringConfig => ({
+      tracks: Object.fromEntries(
+        names.map((name, index) => [`track-${index + 1}`, { name, criteria: [] }])
+      ),
+      defaultMin: 1,
+      defaultMax: 10,
+      defaultWeight: 1,
+    });
+    const clickSave = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Scoring Configuration" }));
+
+    it("does not save a newly added track without a name and says why", () => {
+      const onSave = jest.fn();
+      render(<ControlledForm initialConfig={configWith()} onSave={onSave} />);
+
+      fireEvent.click(screen.getByRole("button", { name: /Add new track/ }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      clickSave();
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toHaveTextContent("Track name is required");
+      expect(screen.getByLabelText("Track Name")).toBeInvalid();
+      expect(toast).toHaveBeenCalledWith({
+        title: "Track name is required",
+        description: "Give the unnamed track a name before saving.",
+        variant: "destructive",
+      });
+    });
+
+    it("rejects a whitespace-only name", () => {
+      const onSave = jest.fn();
+      render(<ControlledForm initialConfig={configWith("   ")} onSave={onSave} />);
+
+      clickSave();
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+    });
+
+    it("opens collapsed unnamed tracks (legacy rows) so every missing name is visible", () => {
+      const onSave = jest.fn();
+      render(
+        <ControlledForm initialConfig={configWith("First", "", "Third", "")} onSave={onSave} />
+      );
+      // More than two tracks: only the first starts expanded.
+      expect(screen.getAllByPlaceholderText("e.g., Best Overall")).toHaveLength(1);
+
+      clickSave();
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(screen.getAllByRole("alert")).toHaveLength(2);
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: "Give the 2 unnamed tracks a name before saving.",
+        })
+      );
+    });
+
+    it("saves once the name is filled in and clears the message", () => {
+      const onSave = jest.fn();
+      render(<ControlledForm initialConfig={configWith("")} onSave={onSave} />);
+
+      clickSave();
+      fireEvent.change(screen.getByLabelText("Track Name"), {
+        target: { value: "Best Overall" },
+      });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      clickSave();
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave.mock.calls[0][0].tracks["track-1"].name).toBe("Best Overall");
+    });
+
+    it("labels an unnamed track with the shared fallback everywhere in the form", () => {
+      render(
+        <ControlledForm
+          initialConfig={configWith("")}
+          onSave={jest.fn()}
+          tracks={[{ track_id: "track-1", name: "", description: null } as never]}
+        />
+      );
+
+      expect(screen.getAllByText("Untitled Track").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByRole("button", { name: "Duplicate track Untitled Track" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Delete track Untitled Track" })).toBeInTheDocument();
+      expect(screen.queryByText("Unnamed Track")).not.toBeInTheDocument();
+    });
   });
 
   it("shows a round selector when multiple rounds exist and saves overrides into that round", () => {

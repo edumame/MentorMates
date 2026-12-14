@@ -61,3 +61,25 @@ describe("ProjectBoard server-resolved roster", () => {
     expect(document.body.innerHTML).not.toMatch(/@/);
   });
 });
+
+describe("ProjectBoard description snippet (audit M10)", () => {
+  it.each([ProjectBoardContext.MyProjects, ProjectBoardContext.EventGallery])(
+    "shows Markdown descriptions as plain text in the %s context",
+    (projectBoardContext) => {
+      render(
+        <ProjectBoard isLoading={false} session={null} projectBoardContext={projectBoardContext}
+          projectList={[{
+            ...project,
+            project_description: "# Heading\nA **bold** description with [link](https://example.com) and `code`",
+          }]} />
+      );
+      expect(screen.getByText("Heading A bold description with link and code")).toBeInTheDocument();
+      expect(screen.queryByText(/[#*`\]]|https:/)).not.toBeInTheDocument();
+    }
+  );
+
+  it.each(["", "   ", "#", "![](cover.png)"])("renders no snippet for the text-free description %p", (project_description) => {
+    const { container } = show({ ...project, project_description });
+    expect(container.querySelector("p.line-clamp-2")).not.toBeInTheDocument();
+  });
+});

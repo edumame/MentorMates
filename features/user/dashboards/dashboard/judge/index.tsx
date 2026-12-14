@@ -1,6 +1,7 @@
 "use client";
 
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { trackDisplayName } from "@/lib/judging/track-name";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -1203,7 +1204,7 @@ export function JudgeDashboard({ eventId }: JudgeDashboardProps) {
                                 >
                                   <div className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-3 text-left">
                                     <span className="min-w-0 flex-1 truncate font-medium text-[rgba(0,0,0,0.8)]">
-                                      {trackInfo?.name || "Track"}
+                                      {trackDisplayName(trackInfo?.name)}
                                     </span>
                                     <span
                                       className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold ${
@@ -1322,7 +1323,7 @@ export function JudgeDashboard({ eventId }: JudgeDashboardProps) {
                           >
                             <div className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-3 text-left">
                               <span className="min-w-0 flex-1 truncate font-medium text-[rgba(0,0,0,0.8)]">
-                                {trackInfo?.name || "Track"}
+                                {trackDisplayName(trackInfo?.name)}
                               </span>
                               <span
                                 className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold ${

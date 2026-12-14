@@ -1,7 +1,7 @@
 "use client";
 
 import { NewProjectSubmissionFormSinglePage } from "@/features/projects/components/forms/NewProjectSubmissionFormSinglePage";
-import { getUserProjectIds } from "@/lib/projects/membership";
+import { findExistingEventProjects } from "@/features/projects/components/forms/utils/resumableDraft";
 import { supabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -10,7 +10,6 @@ import { useRedirect } from "@/features/user/authentication/redirect/RedirectPro
 import { isValidUUID } from "@/app/utils/supabase/queries";
 import { Button } from "@/components/ui/button";
 import { PageContainer, PageContent } from "@/components/layout/PageContainer";
-import { Toaster } from "@/components/ui/toaster";
 import { Loader2 } from "lucide-react";
 
 import { resolveEventRouteId } from "@/lib/events/resolve-event-route";
@@ -29,9 +28,14 @@ export default function SubmitProjectPage() {
     return id && isValidUUID(id) ? id : null;
   });
 
+  // Draft found for this user and event when no draftId was given (see the
+  // lookup below).
+  const [existingDraftId, setExistingDraftId] = useState<string | null>(null);
+  const redirectDraftId = resumeDraftId ?? existingDraftId;
+
   useEffect(() => {
-    if (session && resumeDraftId) router.replace(`/projects/${resumeDraftId}/edit`);
-  }, [session, resumeDraftId, router]);
+    if (session && redirectDraftId) router.replace(`/projects/${redirectDraftId}/edit`);
+  }, [session, redirectDraftId, router]);
 
   const [eventId, setEventId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -91,27 +95,33 @@ export default function SubmitProjectPage() {
     return () => { active = false; };
   }, [session]);
 
-  // Fetch the user's latest draft for this event and show Contextus ID
-  useEffect(() => {
-    const fetchDraft = async () => {
-      if (!eventId || !userEmail) return;
-      // Team email columns are not client-readable; membership comes from
-      // my_project_ids (the caller's own projects in this event).
-      const { ids } = await getUserProjectIds(supabase, eventId);
-      if (!ids || ids.length === 0) return;
-      const { data } = await supabase
-        .from("projects")
-        .select("id, contextus_project_id, submitted, created_at")
-        .in("id", ids)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (data?.contextus_project_id) setContextusId(data.contextus_project_id);
-    };
-    fetchDraft();
-  }, [eventId, userEmail]);
+  // Resume instead of duplicating: every "Submit Project" link lands here, so
+  // if the user already has an unsubmitted draft for this event (or, with no
+  // event, an event-less one) they are sent to it rather than shown a blank
+  // form that would create a second project. The editor stays hidden until the
+  // lookup settles so nothing typed can race it.
+  const userId = session?.user.id ?? null;
+  // Remembered per user so the lookup runs once: a later re-run (e.g. signing
+  // back in after the session expired) would find the draft this very editor
+  // just created and navigate away from unsaved edits.
+  const [draftLookupDoneFor, setDraftLookupDoneFor] = useState<string | null>(null);
+  const isDraftLookupPending = !resumeDraftId && userId !== null && draftLookupDoneFor !== userId;
 
-  if (isAuthLoading || (session && (isLoading || resumeDraftId))) {
+  useEffect(() => {
+    if (!isDraftLookupPending || !userId || isLoading) return;
+    let active = true;
+    void findExistingEventProjects(supabase, eventId).then(
+      ({ resumableDraftId, latestContextusId }) => {
+        if (!active) return;
+        if (resumableDraftId) setExistingDraftId(resumableDraftId);
+        else if (eventId && latestContextusId) setContextusId(latestContextusId);
+        setDraftLookupDoneFor(userId);
+      }
+    );
+    return () => { active = false; };
+  }, [isDraftLookupPending, userId, isLoading, eventId]);
+
+  if (isAuthLoading || (session && (isLoading || redirectDraftId || isDraftLookupPending))) {
     return (
       <PageContainer>
         <div className="flex items-center justify-center flex-grow">
@@ -138,7 +148,6 @@ export default function SubmitProjectPage() {
 
   return (
     <PageContainer>
-      <Toaster />
       <PageContent className="flex flex-col">
         {!session && (
           <div role="alert" className="mb-4 rounded-md border border-amber-400 bg-amber-50 p-4">

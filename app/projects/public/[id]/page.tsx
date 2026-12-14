@@ -62,7 +62,11 @@ import {
 import { ProjectEventRemovedNote } from "@/features/projects/components/displays/ProjectEventRemovedNote";
 import { getProjectFeedbackUrl } from "@/features/projects/utils/feedback-url";
 import { ProjectPrivateShareNotice } from "@/features/projects/components/displays/ProjectPrivateShareNotice";
-import { getProjectTeamDisplayMembers } from "@/features/projects/utils/team-display";
+import {
+  formatTeamMemberCount,
+  getProjectTeamDisplayMembers,
+  getProjectTeamMemberCount,
+} from "@/features/projects/utils/team-display";
 import { parseUtcTimestamp } from "@/lib/utils/parse-utc-timestamp";
 import { canShowProjectScoring } from "@/features/projects/utils/judge-scoring-access";
 
@@ -327,7 +331,7 @@ export default function PublicProjectPage() {
 
   // Public payloads carry the server-resolved, email-free roster only.
   const teamMembers = getProjectTeamDisplayMembers(project);
-  const totalMembers = Math.max(teamMembers.length, 1);
+  const totalMembers = getProjectTeamMemberCount(teamMembers);
   const feedbackUrl = getProjectFeedbackUrl(project.id);
   const selectedTrack = projectTracks.find(
     (track) => track.track_id === selectedTrackId,
@@ -405,7 +409,7 @@ export default function PublicProjectPage() {
                   className="bg-white border border-black/15 text-black px-3 py-1.5 rounded-full flex items-center gap-1"
                 >
                   <Users className="h-4 w-4" />
-                  {totalMembers} members
+                  {formatTeamMemberCount(totalMembers)}
                 </Badge>
                 {isJudge && (
                   <Badge

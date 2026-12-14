@@ -1,6 +1,7 @@
 import type React from "react";
 import type { Metadata } from "next";
 import { createSupabaseClient } from "@/app/utils/supabase/server";
+import { markdownToPlainText } from "@/lib/utils/markdown-text";
 
 // Per-project Open Graph / Twitter metadata so shared links unfurl with the
 // project's own name, description, and cover image. Uses the anon server
@@ -40,7 +41,8 @@ export async function generateMetadata({
       ? `${project.project_name} — ${eventName}`
       : `${project.project_name} — MentorMates`;
     const description =
-      project.project_description?.slice(0, 200) ||
+      // Link previews show plain text, so strip the description's Markdown.
+      markdownToPlainText(project.project_description).slice(0, 200) ||
       "Explore hackathon projects on MentorMates.";
     const images = project.cover_image_url
       ? [project.cover_image_url]

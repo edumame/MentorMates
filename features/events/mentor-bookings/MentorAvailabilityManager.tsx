@@ -20,7 +20,14 @@ import { useToast } from "@/lib/hooks/use-toast";
 import { createClient } from "@/app/utils/supabase/client";
 import { cn } from "@/lib/utils";
 import type { MentorAvailabilityWithBookings } from "@/lib/types/mentor-booking";
-import { defaultSlotWindow, formatSlotRange } from "./utils";
+import {
+  EVENT_WINDOW_COLUMNS,
+  defaultSlotWindow,
+  formatSlotRange,
+  resolveEventWindow,
+  validateSlotTimes,
+  type EventWindow,
+} from "./utils";
 
 function padDateTimePart(value: number): string {
   return value.toString().padStart(2, "0");
@@ -41,16 +48,11 @@ function toInputValue(value: string): string {
     ].join(":");
 }
 
-function fromInputValue(value: string): string {
-  // datetime-local is local time without TZ; reattach the browser TZ to get ISO.
-  return new Date(value).toISOString();
-}
-
 async function getSubmissionWindowDefaults(eventId: string) {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("events")
-    .select("submission_time_start, submission_time_cutoff")
+    .select(EVENT_WINDOW_COLUMNS)
     .eq("event_id", eventId)
     .maybeSingle();
 
@@ -58,16 +60,16 @@ async function getSubmissionWindowDefaults(eventId: string) {
     throw error;
   }
 
-  // A one-hour slot at the next full hour (or the window start), not the
-  // whole multi-day submission window (MENT-003).
-  const suggested = defaultSlotWindow({
-    start: data?.submission_time_start,
-    end: data?.submission_time_cutoff,
-  });
+  // A one-hour slot on the event's date (or the next full hour once it is
+  // under way), not the whole multi-day submission window (MENT-003, M8).
+  const eventWindow = resolveEventWindow(data);
+  const suggested = defaultSlotWindow(eventWindow);
   return {
     start: toInputValue(suggested.start.toISOString()),
     end: toInputValue(suggested.end.toISOString()),
-    fromEventWindow: Boolean(data?.submission_time_start),
+    // Only claim "during the hackathon" when the suggestion really is.
+    duringEvent: suggested.duringEvent,
+    eventWindow,
   };
 }
 
@@ -90,8 +92,13 @@ export function MentorAvailabilityManager({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [maxBookings, setMaxBookings] = useState(1);
-  const [usingSubmissionWindowDefaults, setUsingSubmissionWindowDefaults] =
-    useState(false);
+  const [suggestionDuringEvent, setSuggestionDuringEvent] = useState(false);
+  // Unknown until the event loads (or if that fails); the API enforces the
+  // same rule, so an unknown window only skips the early client check.
+  const [eventWindow, setEventWindow] = useState<EventWindow>({
+    start: null,
+    end: null,
+  });
   const [slotToDelete, setSlotToDelete] =
     useState<MentorAvailabilityWithBookings | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -116,7 +123,8 @@ export function MentorAvailabilityManager({
 
         setStart((currentStart) => currentStart || defaults.start);
         setEnd((currentEnd) => currentEnd || defaults.end);
-        setUsingSubmissionWindowDefaults(defaults.fromEventWindow);
+        setSuggestionDuringEvent(defaults.duringEvent);
+        setEventWindow(defaults.eventWindow);
       } catch (error) {
         if (!cancelled) {
           console.error("Error loading submission window:", error);
@@ -179,14 +187,32 @@ export function MentorAvailabilityManager({
       return;
     }
 
+    const startDate = new Date(start);
+    const endDate = new Date(end);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      toast({ title: "Pick a valid start and end time", variant: "destructive" });
+      return;
+    }
+    const startTime = startDate.toISOString();
+    const endTime = endDate.toISOString();
+    const ruleError = validateSlotTimes(startTime, endTime, eventWindow);
+    if (ruleError) {
+      toast({
+        title: "Could not create slot",
+        description: ruleError,
+        variant: "destructive",
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch(`/api/events/${eventId}/mentor-availability`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          start_time: fromInputValue(start),
-          end_time: fromInputValue(end),
+          start_time: startTime,
+          end_time: endTime,
           max_bookings: maxBookings,
         }),
       });
@@ -200,6 +226,8 @@ export function MentorAvailabilityManager({
       const defaults = await getSubmissionWindowDefaults(eventId);
       setStart(defaults.start);
       setEnd(defaults.end);
+      setSuggestionDuringEvent(defaults.duringEvent);
+      setEventWindow(defaults.eventWindow);
       setMaxBookings(1);
       await load();
     } catch (error) {
@@ -286,12 +314,15 @@ export function MentorAvailabilityManager({
 
       <Card className="p-4">
         <form onSubmit={handleCreate} className="space-y-4">
-          {usingSubmissionWindowDefaults && (
-            <p className="text-sm text-muted-foreground">
-              Suggested a one-hour slot during the hackathon. Add several
-              shorter slots rather than one long one so more teams can book.
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground">
+            {suggestionDuringEvent
+              ? "Suggested a one-hour slot during the hackathon. "
+              : eventWindow.start
+                ? "Slots must fall during the event. "
+                : ""}
+            Add several shorter slots rather than one long one so more teams
+            can book.
+          </p>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-1">

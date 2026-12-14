@@ -141,6 +141,8 @@ describe("POST /api/events", () => {
   it.each([
     ["a name longer than 120 characters", { event_name: "x".repeat(121) }],
     ["a whitespace-only name", { event_name: "   " }],
+    ["a track with an empty name (M7)", { tracks: [{ client_id: "t1", name: "" }] }],
+    ["a track with a whitespace-only name (M7)", { tracks: [{ client_id: "t1", name: "   " }] }],
     ["a naive (offset-less) submission time", { submission_time_start: "2026-12-01T10:00" }],
     [
       "a cutoff before the start",

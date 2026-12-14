@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { trackNameSchema } from "@/lib/judging/track-name";
 import { ApprovalStatus, EventRole, EventVisibility } from "@/lib/types";
 import { createSupabaseClient } from "@/app/utils/supabase/server";
 import { z } from "zod";
@@ -38,7 +39,7 @@ const eventSchema = z.object({
     .array(
       z.object({
         client_id: z.string().min(1),
-        name: z.string().min(1),
+        name: trackNameSchema,
         description: z.string().nullable().optional(),
         scoring_criteria: z.record(z.string(), z.unknown()).optional(),
       }),

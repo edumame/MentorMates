@@ -86,6 +86,41 @@ describe('POST availability rules (MENT-003)', () => {
   });
 });
 
+describe('POST event window from the event date (M8)', () => {
+  const day = 24 * hour;
+  const dateOnly = (offset: number) => {
+    const d = new Date(Date.now() + offset);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  beforeEach(() => {
+    // Submissions already open; the event itself is a week away.
+    results.events = {
+      data: { event_date: dateOnly(7 * day), submission_time_start: iso(-day), submission_time_cutoff: iso(9 * day) },
+      error: null,
+    };
+  });
+  it('rejects a slot today for an event a week away', async () => {
+    const response = await post(iso(2 * hour), iso(3 * hour));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/before the event/);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+  it('accepts a slot on the event date', async () => {
+    expect((await post(iso(7 * day + 2 * hour), iso(7 * day + 3 * hour))).status).toBe(201);
+  });
+  it('rejects a slot long after the cutoff', async () => {
+    const response = await post(iso(20 * day), iso(20 * day + hour));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/after the event/);
+  });
+  it('has no upper bound when the event has no cutoff, but still requires the event date', async () => {
+    results.events = { data: { event_date: dateOnly(7 * day), submission_time_start: null, submission_time_cutoff: null }, error: null };
+    expect((await post(iso(8 * day), iso(8 * day + hour))).status).toBe(201);
+    expect((await post(iso(2 * hour), iso(3 * hour))).status).toBe(400);
+  });
+});
+
 describe('DELETE availability with bookings (MENT-005)', () => {
   const del = (force = false) => DELETE(new NextRequest(`http://localhost/a?id=slot${force ? '&force=true' : ''}`, { method: 'DELETE' }), context);
   beforeEach(() => {

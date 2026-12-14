@@ -30,6 +30,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "@/lib/hooks/use-admin";
 import posthog from "posthog-js";
+import { useAccountDisplayName } from "@/features/user/profiles/account-display-name";
 import { useRedirect } from "@/features/user/authentication/redirect/RedirectProvider";
 
 const HomeIcon = (
@@ -167,10 +168,12 @@ export function SideNav({ showLogoAtTop }: SideNavProps = {}) {
   const [session, setSession] = useState<Session | null>(null);
   const pathname = usePathname();
   const { clearReturnUrl } = useRedirect();
-  const { needsProfileCompletion } = useNotificationData();
+  const { needsProfileCompletion, hasNotifications } = useNotificationData();
   const isAdmin = useAdmin();
   // Same source as the bell (includes user_phone_numbers) - MENT-019.
   const showProfileCompletionWarning = needsProfileCompletion;
+  // user_profiles.display_name (what the profile page edits), not auth metadata.
+  const accountDisplayName = useAccountDisplayName(session?.user);
 
   useEffect(() => {
     const client = createClient();
@@ -247,7 +250,7 @@ export function SideNav({ showLogoAtTop }: SideNavProps = {}) {
                   >
                     <span className="relative">
                       <NotificationsNone className="h-6 w-6" />
-                      {needsProfileCompletion && (
+                      {hasNotifications && (
                         <span className="absolute top-0 right-0 h-2 w-2 bg-red-500 rounded-full" />
                       )}
                     </span>
@@ -309,9 +312,7 @@ export function SideNav({ showLogoAtTop }: SideNavProps = {}) {
                 </Avatar>
                 <div className="flex-1 min-w-0 flex flex-col items-start gap-0 overflow-hidden">
                   <p className="text-sm font-semibold text-[#181d27] leading-5 truncate w-full">
-                    {session.user.user_metadata?.full_name ||
-                      session.user.user_metadata?.name ||
-                      session.user.email?.split("@")[0]}
+                    {accountDisplayName}
                   </p>
                   <p
                     className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-xs font-normal leading-[20px] text-[#535862]"
@@ -335,9 +336,7 @@ export function SideNav({ showLogoAtTop }: SideNavProps = {}) {
               <div className="p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xl font-bold leading-snug break-words">
-                    {session.user.user_metadata?.full_name ||
-                      session.user.user_metadata?.name ||
-                      session.user.email?.split("@")[0]}
+                    {accountDisplayName}
                   </p>
                   {isAdmin && (
                     <span className="text-sm rounded-full bg-blue-100 text-blue-700 px-3 py-0.5 shrink-0">
