@@ -4,7 +4,7 @@
 
 Please **do not** open a public issue, pull request, or discussion for a suspected vulnerability.
 
-Email **[contact@mentormates.ai](mailto:contact@mentormates.ai)** with the subject line `Security report`. Include:
+Report it privately through [GitHub's private vulnerability reporting](https://github.com/edumame/MentorMates/security/advisories/new), or email **[contact@mentormates.ai](mailto:contact@mentormates.ai)** with the subject line `Security report`. Include:
 
 - A description of the issue and its potential impact.
 - Steps to reproduce, or a minimal proof of concept.

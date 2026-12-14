@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in MentorMates doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Found a security problem?** Don't open a public issue: follow [SECURITY.md](https://github.com/edumame/MentorMates/blob/main/SECURITY.md) instead.
+
+        Please leave out real user data, tokens and passwords.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in as an organizer
+        2. Open an event's People tab
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your role in the event
+      options:
+        - Participant
+        - Mentor
+        - Judge
+        - Organizer
+        - Admin
+        - Not signed in
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - mentormates.ai
+        - A local development setup
+        - Somewhere else (say below)
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      description: The page where it happened, if you have it.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Chrome 131 on macOS, Safari on iPhone 15
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, logs or anything else
