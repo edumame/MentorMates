@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { HOME_LOGO_LINK_LABEL } from "@/lib/constants/branding";
 import Image from "next/image";
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -210,7 +211,7 @@ export function SideNav({ showLogoAtTop }: SideNavProps = {}) {
     <div className="w-[270px] h-full flex flex-col justify-between">
       <div className="flex flex-col gap-2 p-4 mt-[6px]">
         {showLogoAtTop && (
-          <Link href="/" className="flex items-center gap-2 p-2 mb-2 rounded-md hover:opacity-90">
+          <Link href="/" aria-label={HOME_LOGO_LINK_LABEL} className="flex items-center gap-2 p-2 mb-2 rounded-md hover:opacity-90">
             <Image
               src="/mentormate.png"
               alt="MentorMates"

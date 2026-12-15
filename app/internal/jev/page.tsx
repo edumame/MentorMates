@@ -6,7 +6,7 @@ import { JEV_SERVICE, checkInvite, type InviteRow } from "@/lib/internal/jev";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Jev playground | MentorMates",
+  title: "Jev playground",
   robots: { index: false, follow: false },
 };
 

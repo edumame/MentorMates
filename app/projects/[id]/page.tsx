@@ -93,6 +93,7 @@ import {
   formatTeamMemberCount,
   getProjectTeamDisplayMembers,
   getProjectTeamMemberCount,
+  isViewerOnProjectTeam,
 } from "@/features/projects/utils/team-display";
 import { parseUtcTimestamp } from "@/lib/utils/parse-utc-timestamp";
 
@@ -906,6 +907,9 @@ export default function ProjectPage() {
   // Shared with the public route: counts the roster shown under "Meet the
   // team", not `teammates` (unreadable for viewers outside the team).
   const totalMembers = getProjectTeamMemberCount(teamMembers);
+  // Shared with the public route: the lead and teammates never get a prompt
+  // to give feedback on their own project.
+  const viewerIsTeamMember = isViewerOnProjectTeam(project, session?.user);
 
   const feedbackUrl = getProjectFeedbackUrl(project.id);
 
@@ -1707,7 +1711,7 @@ export default function ProjectPage() {
                     </TabsContent>
 
                     <TabsContent value="feedback" className="mt-0 overflow-hidden">
-                      <ProjectFeedbackSection projectId={project.id} onGiveFeedback={() => setShowFeedbackDialog(true)} />
+                      <ProjectFeedbackSection projectId={project.id} onGiveFeedback={() => setShowFeedbackDialog(true)} viewerIsTeamMember={viewerIsTeamMember} />
                     </TabsContent>
 
                     {/* Sharing Tab */}

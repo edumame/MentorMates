@@ -2,6 +2,7 @@ import {
   formatTeamMemberCount,
   getProjectTeamDisplayMembers,
   getProjectTeamMemberCount,
+  isViewerOnProjectTeam,
 } from "./team-display";
 import type { ProjectTeamMember } from "@/lib/types";
 
@@ -76,5 +77,38 @@ describe("formatTeamMemberCount", () => {
     [11, "11 members"],
   ])("formats %d as %s", (value, label) => {
     expect(formatTeamMemberCount(value)).toBe(label);
+  });
+});
+
+describe("isViewerOnProjectTeam", () => {
+  const withEmails = {
+    lead_name: "Lead",
+    lead_email: "Lead@Example.test",
+    teammates: ["mate@example.test"],
+    team_members: roster,
+  };
+  const emailFree = { lead_name: "Lead", team_members: roster };
+
+  it("is false for signed-out viewers", () => {
+    expect(isViewerOnProjectTeam(withEmails, null)).toBe(false);
+    expect(isViewerOnProjectTeam(withEmails, undefined)).toBe(false);
+    expect(isViewerOnProjectTeam(emailFree, {})).toBe(false);
+    expect(isViewerOnProjectTeam(emailFree, { id: null, email: "" })).toBe(false);
+  });
+
+  it("matches the lead and teammates by email, case-insensitively", () => {
+    expect(isViewerOnProjectTeam(withEmails, { email: " lead@example.TEST " })).toBe(true);
+    expect(isViewerOnProjectTeam(withEmails, { email: "MATE@example.test" })).toBe(true);
+    expect(isViewerOnProjectTeam(withEmails, { email: "other@example.test" })).toBe(false);
+  });
+
+  it("matches by profile id on email-free (public) payloads", () => {
+    expect(isViewerOnProjectTeam(emailFree, { id: "u1", email: "lead@example.test" })).toBe(true);
+    expect(isViewerOnProjectTeam(emailFree, { id: "u2", email: "other@example.test" })).toBe(false);
+  });
+
+  it("never matches roster members without a profile id", () => {
+    expect(isViewerOnProjectTeam(emailFree, { id: "" })).toBe(false);
+    expect(isViewerOnProjectTeam({ lead_name: "Lead", team_members: undefined }, { id: "u1" })).toBe(false);
   });
 });

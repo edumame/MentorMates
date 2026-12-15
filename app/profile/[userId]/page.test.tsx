@@ -79,6 +79,30 @@ describe("ProfilePage ?edit=1 auto-open", () => {
     expect(await descriptionInput()).toHaveValue("hello");
   });
 
+  it("marks only School / Company as required in the edit modal (L16)", async () => {
+    mockProfileApi({
+      ok: true,
+      json: async () => ({
+        profile: { ...savedProfile, phone_number: null, links: {} },
+        projects: [],
+        events: [],
+      }),
+    });
+    render(<ProfilePage />);
+    await nameInput();
+
+    // Phone and LinkedIn are blank, but neither counts as missing.
+    expect(screen.getByText("All set")).toBeInTheDocument();
+    expect(screen.getAllByText("(required)")).toHaveLength(1);
+    // Checklist rows + field labels for phone number and LinkedIn.
+    expect(screen.getAllByText("(optional)", { exact: false }).length).toBeGreaterThanOrEqual(4);
+
+    fireEvent.change(screen.getByPlaceholderText("School, university, or company"), {
+      target: { value: "  " },
+    });
+    expect(screen.getByText("1 missing")).toBeInTheDocument();
+  });
+
   it("keeps untouched fields when saving", async () => {
     const fetchMock = mockSavedProfile();
     render(<ProfilePage />);

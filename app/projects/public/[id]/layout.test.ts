@@ -34,7 +34,7 @@ describe("public project link preview", () => {
 
     const metadata = await metadataFor();
 
-    expect(metadata.title).toBe("Alpha — Hack Night");
+    expect(metadata.title).toEqual({ absolute: "Alpha — Hack Night" });
     expect(metadata.description).toMatch(/^Heading A bold description with link\. x+$/);
     expect(metadata.description).toHaveLength(200);
     expect(metadata.openGraph?.description).toBe(metadata.description);
@@ -51,7 +51,7 @@ describe("public project link preview", () => {
   it("uses generic metadata for a project the viewer cannot read", async () => {
     serve(null);
     expect(await metadataFor()).toEqual({
-      title: "Project — MentorMates",
+      title: { absolute: "Project — MentorMates" },
       description: "Explore hackathon projects on MentorMates.",
     });
   });

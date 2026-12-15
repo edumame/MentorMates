@@ -11,6 +11,7 @@ import {
   PLATFORM_ROLE_VALUES,
 } from "@/features/user/onboarding/questions-data";
 import { ONBOARDING_SKIP_STATUS } from "@/features/user/onboarding/metadata";
+import { DISPLAY_NAME_MAX_LENGTH } from "@/features/user/onboarding/display-name";
 
 // Version 1 schema (legacy with industries and tools)
 const OnboardingSchemaV1 = z.object({
@@ -68,6 +69,15 @@ const OnboardingSchema = z.union([
   OnboardingSchemaV4,
 ]);
 
+// Optional name from onboarding step 1. It is a profile column, not part of
+// the questionnaire answers, so it is validated and stored separately.
+const DisplayNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(DISPLAY_NAME_MAX_LENGTH)
+  .optional();
+
 export async function POST(request: Request) {
   try {
     const supabase = await createSupabaseClient();
@@ -90,9 +100,27 @@ export async function POST(request: Request) {
       );
     }
 
+    const displayNameResult = DisplayNameSchema.safeParse(
+      (payload as { displayName?: unknown } | null)?.displayName
+    );
+    if (!displayNameResult.success) {
+      return NextResponse.json(
+        {
+          error: "Invalid display name",
+          details: displayNameResult.error.flatten(),
+        },
+        { status: 400 }
+      );
+    }
+    const displayName = displayNameResult.data;
+
     const { error: updateError } = await supabase
       .from("user_profiles")
-      .update({ onboarding_metadata: parseResult.data })
+      .update({
+        onboarding_metadata: parseResult.data,
+        // Omitted entirely when not sent, so an existing name is never cleared.
+        ...(displayName ? { display_name: displayName } : {}),
+      })
       .eq("uid", user.id);
 
     if (updateError) {

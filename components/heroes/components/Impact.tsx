@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { EVENTS_HOSTED_LABEL, EVENTS_HOSTED_MIN } from "@/lib/config/site";
 
 const STATS = [
   { value: "95%", label: "Satisfaction Rate" },
   { value: "200+", label: "Projects Created" },
-  { value: "10+", label: "Events Hosted" },
+  { value: EVENTS_HOSTED_LABEL, label: "Events Hosted" },
   { value: "1,000+", label: "Students Impacted" },
 ];
 
@@ -91,7 +92,7 @@ export function Impact() {
                 Transforming Ideas into Reality
               </h2>
               <p className="text-base sm:text-md leading-relaxed">
-                MentorMates has successfully hosted over 10 events, empowering
+                MentorMates has successfully hosted over {EVENTS_HOSTED_MIN} events, empowering
                 thousands of students. Our platform has facilitated the creation
                 of more than 200 innovative projects.
               </p>

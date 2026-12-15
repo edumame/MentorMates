@@ -67,6 +67,7 @@ export function ResourcesEditor({ event, update }: ResourcesEditorProps) {
                 onChange={(e) =>
                   updateResource(index, { name: e.target.value })
                 }
+                aria-label={`Resource ${index + 1} name`}
                 placeholder="e.g., Getting Started Guide"
                 className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
               />
@@ -81,6 +82,7 @@ export function ResourcesEditor({ event, update }: ResourcesEditorProps) {
                   onChange={(e) =>
                     updateResource(index, { link: e.target.value })
                   }
+                  aria-label={`Resource ${index + 1} link`}
                   placeholder="https://..."
                   className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
                 />

@@ -13,7 +13,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const fallback: Metadata = {
-    title: "Project — MentorMates",
+    // `absolute`: these titles carry their own suffix, so skip the root title template.
+    title: { absolute: "Project — MentorMates" },
     description: "Explore hackathon projects on MentorMates.",
   };
 
@@ -49,7 +50,7 @@ export async function generateMetadata({
       : ["/mentormate.png"];
 
     return {
-      title,
+      title: { absolute: title },
       description,
       openGraph: { title, description, images },
       twitter: {

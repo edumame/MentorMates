@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pencil, Eye } from "lucide-react";
 import type { WizardStepProps } from "@/lib/types/wizard";
 import { useObjectUrl } from "@/lib/hooks/use-object-url";
+import {
+  wizardDetailsFieldId,
+  type WizardDetailsField,
+  type WizardDetailsFieldErrors,
+} from "@/lib/events/wizard-details-validation";
 import { BasicInfoEditor } from "./editors/BasicInfoEditor";
 import { ContentEditor } from "./editors/ContentEditor";
 import { ScheduleEditor } from "./editors/ScheduleEditor";
@@ -28,9 +33,38 @@ const EDIT_SECTIONS: { value: EditSection; label: string }[] = [
   { value: "resources", label: "Resources" },
 ];
 
-export function DetailsStep({ event, setEvent }: WizardStepProps) {
+interface DetailsStepProps extends WizardStepProps {
+  /** Inline errors for the Basic Info fields; omitted until the step is checked. */
+  fieldErrors?: WizardDetailsFieldErrors;
+  /** A Basic Info field to bring into view and focus (the first invalid one). */
+  focusField?: WizardDetailsField | null;
+  /** Called once `focusField` has been handled, so the request can be cleared. */
+  onFocusHandled?: () => void;
+}
+
+export function DetailsStep({
+  event,
+  setEvent,
+  fieldErrors,
+  focusField = null,
+  onFocusHandled,
+}: DetailsStepProps) {
   const [stepMode, setStepMode] = useState<"edit" | "preview">("edit");
   const [editSection, setEditSection] = useState<EditSection>("basic-info");
+
+  // The validated fields all live on Basic Info. If the organizer is on
+  // another section or in Preview, show Basic Info first, then focus the
+  // field on the render that puts it on the page.
+  useEffect(() => {
+    if (!focusField) return;
+    if (stepMode !== "edit" || editSection !== "basic-info") {
+      setStepMode("edit");
+      setEditSection("basic-info");
+      return;
+    }
+    document.getElementById(wizardDetailsFieldId(focusField))?.focus();
+    onFocusHandled?.();
+  }, [focusField, stepMode, editSection, onFocusHandled]);
 
   const update = (fields: Partial<typeof event>) =>
     setEvent((prev) => ({ ...prev, ...fields }));
@@ -95,7 +129,7 @@ export function DetailsStep({ event, setEvent }: WizardStepProps) {
       ) : (
         <div className="flex-1 min-w-0 space-y-6">
           {editSection === "basic-info" && (
-            <BasicInfoEditor event={event} update={update} />
+            <BasicInfoEditor event={event} update={update} errors={fieldErrors} />
           )}
           {editSection === "overview" && (
             <ContentEditor event={event} update={update} />

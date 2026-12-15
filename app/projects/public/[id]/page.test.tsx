@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import PublicProjectPage from "./page";
 
 type Row = Record<string, unknown>;
@@ -219,5 +219,60 @@ describe("public project page judge scoring", () => {
     expect(
       await screen.findByRole("tab", { name: "Judge Scoring" })
     ).toBeInTheDocument();
+  });
+});
+
+describe("public project page feedback call to action (parity with /projects/[id])", () => {
+  const publicProject = (team_members: unknown[]) => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        project: {
+          id: PROJECT_ID,
+          event_id: EVENT_ID,
+          project_name: "Alpha",
+          project_description: "Description",
+          lead_name: "Lead",
+          team_members,
+          submitted: true,
+        },
+      }),
+    })) as unknown as typeof fetch;
+  };
+  const member = (id: string | null, role: "lead" | "member") => ({
+    id, display_name: "Person", avatar_url: null, affiliation: null, role,
+  });
+  const openFeedbackTab = async () => {
+    await screen.findAllByText("Alpha");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /^Feedback/ }));
+    await screen.findByText("Project Feedback");
+  };
+
+  it.each(["lead", "member"] as const)(
+    "hides give-feedback from the signed-in %s of the project",
+    async (role) => {
+      seed({ role: "participant" });
+      publicProject([member("someone-else", role === "lead" ? "member" : "lead"), member(USER_ID, role)]);
+      render(<PublicProjectPage />);
+      await openFeedbackTab();
+
+      expect(screen.getByText("Feedback from mentors and judges will appear here.")).toBeInTheDocument();
+      expect(screen.queryByText("Share Your Feedback")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /give feedback/i })).not.toBeInTheDocument();
+    }
+  );
+
+  it("keeps give-feedback for viewers who are not on the team", async () => {
+    seed({ role: "participant" });
+    publicProject([member("someone-else", "lead"), member(null, "member")]);
+    render(<PublicProjectPage />);
+    await openFeedbackTab();
+
+    expect(screen.getByText("Share Your Feedback")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /give feedback/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Feedback from mentors and judges will appear here.")).not.toBeInTheDocument();
   });
 });

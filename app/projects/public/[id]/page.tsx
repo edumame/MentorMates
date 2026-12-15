@@ -66,6 +66,8 @@ import {
   formatTeamMemberCount,
   getProjectTeamDisplayMembers,
   getProjectTeamMemberCount,
+  isViewerOnProjectTeam,
+  type ProjectViewerIdentity,
 } from "@/features/projects/utils/team-display";
 import { parseUtcTimestamp } from "@/lib/utils/parse-utc-timestamp";
 import { canShowProjectScoring } from "@/features/projects/utils/judge-scoring-access";
@@ -101,6 +103,20 @@ export default function PublicProjectPage() {
     useState<boolean>(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
+  // Signed-in viewer (if any), used only to recognise the project's own team.
+  const [viewer, setViewer] = useState<ProjectViewerIdentity | null>(null);
+  useEffect(() => {
+    let current = true;
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (current) setViewer(session?.user ?? null);
+      })
+      .catch(() => {
+        if (current) setViewer(null);
+      });
+    return () => { current = false; };
+  }, []);
 
   // QR Code functionality
   const { handleCopyQR, handleDownloadQR } = useQRCodeActions(
@@ -332,6 +348,10 @@ export default function PublicProjectPage() {
   // Public payloads carry the server-resolved, email-free roster only.
   const teamMembers = getProjectTeamDisplayMembers(project);
   const totalMembers = getProjectTeamMemberCount(teamMembers);
+  // Shared with the authenticated route: the lead and teammates never get a
+  // prompt to give feedback on their own project. Signed-out viewers and
+  // non-members keep it (membership is unknown without a session).
+  const viewerIsTeamMember = isViewerOnProjectTeam(project, viewer);
   const feedbackUrl = getProjectFeedbackUrl(project.id);
   const selectedTrack = projectTracks.find(
     (track) => track.track_id === selectedTrackId,
@@ -445,12 +465,14 @@ export default function PublicProjectPage() {
                   {liked ? "Liked" : "Like"}
                   <span className="ml-2 text-sm">{likesCount}</span>
                 </Button>
-                <Button
-                  onClick={() => setShowFeedbackDialog(true)}
-                  className="bg-[#4b89ef] hover:bg-[#3d75d9] text-white rounded-xl px-5 py-2 shadow-sm text-base whitespace-nowrap"
-                >
-                  Give feedback
-                </Button>
+                {!viewerIsTeamMember && (
+                  <Button
+                    onClick={() => setShowFeedbackDialog(true)}
+                    className="bg-[#4b89ef] hover:bg-[#3d75d9] text-white rounded-xl px-5 py-2 shadow-sm text-base whitespace-nowrap"
+                  >
+                    Give feedback
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -567,12 +589,14 @@ export default function PublicProjectPage() {
                 )}
                 <span className="ml-2 text-sm">{likesCount}</span>
               </Button>
-              <Button
-                onClick={() => setShowFeedbackDialog(true)}
-                className="bg-[#4b89ef] hover:bg-[#3d75d9] text-white rounded-xl px-5 py-2 shadow-sm text-base whitespace-nowrap"
-              >
-                Give feedback
-              </Button>
+              {!viewerIsTeamMember && (
+                <Button
+                  onClick={() => setShowFeedbackDialog(true)}
+                  className="bg-[#4b89ef] hover:bg-[#3d75d9] text-white rounded-xl px-5 py-2 shadow-sm text-base whitespace-nowrap"
+                >
+                  Give feedback
+                </Button>
+              )}
             </div>
 
             {/* Tabs Navigation */}
@@ -754,7 +778,7 @@ export default function PublicProjectPage() {
 
                 {/* Feedback Tab - Single Column */}
                 <TabsContent value="feedback" className="mt-0 overflow-hidden">
-                      <ProjectFeedbackSection projectId={project.id} onGiveFeedback={() => setShowFeedbackDialog(true)} />
+                      <ProjectFeedbackSection projectId={project.id} onGiveFeedback={() => setShowFeedbackDialog(true)} viewerIsTeamMember={viewerIsTeamMember} />
                     </TabsContent>
 
                 {/* Judge Scoring Tab - Single Column */}

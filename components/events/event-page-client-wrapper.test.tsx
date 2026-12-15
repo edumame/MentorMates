@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { supabase } from "@/lib/supabase";
 import { EventRole } from "@/lib/types";
 import { EventPageClientWrapper } from "./event-page-client-wrapper";
@@ -31,11 +32,25 @@ const renderWrapper = (userRole: EventRole) =>
     />
   );
 
+// "Cancel registration" lives in the banner's role menu (L11), so it is only
+// in the DOM once that menu is open.
+const openRoleMenu = async () => {
+  await userEvent.click(screen.getAllByRole("button", { name: /^View as / })[0]);
+  await screen.findByText("Switch Dashboard View");
+};
+const clickCancelRegistration = async () => {
+  await openRoleMenu();
+  await userEvent.click(screen.getByRole("menuitem", { name: "Cancel registration" }));
+};
+
 describe("EventPageClientWrapper", () => {
-  it("shows the organizer dashboard without a cancel-registration action (EVT-ORG-001)", () => {
+  it("shows the organizer dashboard without a cancel-registration action (EVT-ORG-001)", async () => {
     mockPathname = "/events/e1/overview";
     renderWrapper(EventRole.Organizer);
     expect(screen.getByText("organizer dashboard")).toBeInTheDocument();
+    expect(screen.queryByText("Cancel registration")).not.toBeInTheDocument();
+
+    await openRoleMenu();
     expect(screen.queryByText("Cancel registration")).not.toBeInTheDocument();
   });
 
@@ -46,10 +61,22 @@ describe("EventPageClientWrapper", () => {
     expect(screen.queryByText("organizer dashboard")).not.toBeInTheDocument();
   });
 
-  it("offers cancel registration to participants", () => {
+  it("offers cancel registration to participants from the role menu, not as a banner link", async () => {
     mockPathname = "/events/e1/overview";
     renderWrapper(EventRole.Participant);
-    expect(screen.getByText("Cancel registration")).toBeInTheDocument();
+    expect(screen.queryByText("Cancel registration")).not.toBeInTheDocument();
+
+    await openRoleMenu();
+    expect(screen.getByRole("menuitem", { name: "Cancel registration" })).toBeInTheDocument();
+  });
+
+  it("offers mentors, who have no role menu, a plain cancel button that opens the confirmation", async () => {
+    mockPathname = "/events/e1/overview";
+    renderWrapper(EventRole.Mentor);
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel registration" }));
+
+    expect(await screen.findByRole("button", { name: "Yes, cancel registration" })).toBeEnabled();
   });
 
   describe("cancel registration with a submitted project", () => {
@@ -57,7 +84,7 @@ describe("EventPageClientWrapper", () => {
     const fetchMock = jest.fn();
     const respond = (body: unknown, ok = true) =>
       fetchMock.mockResolvedValue({ ok, json: async () => body } as Response);
-    const openDialog = () => fireEvent.click(screen.getByText("Cancel registration"));
+    const openDialog = clickCancelRegistration;
 
     beforeEach(() => {
       fetchMock.mockReset();
@@ -73,7 +100,7 @@ describe("EventPageClientWrapper", () => {
       respond({ projects: [{ id: "p1", project_name: "Relief Map" }] });
       renderWrapper(EventRole.Participant);
 
-      openDialog();
+      await openDialog();
 
       expect(await screen.findByText("Your project is still in this event")).toBeInTheDocument();
       expect(screen.getByText(/You lead “Relief Map”, which is submitted/)).toBeInTheDocument();
@@ -87,7 +114,7 @@ describe("EventPageClientWrapper", () => {
       respond({ projects: [{ id: "p1", project_name: "A" }, { id: "p2", project_name: " " }] });
       renderWrapper(EventRole.Participant);
 
-      openDialog();
+      await openDialog();
 
       expect(await screen.findByText(/You lead “A” and “Untitled project”, which are submitted/)).toBeInTheDocument();
     });
@@ -96,7 +123,7 @@ describe("EventPageClientWrapper", () => {
       respond({ projects: [] });
       renderWrapper(EventRole.Participant);
 
-      openDialog();
+      await openDialog();
 
       expect(await screen.findByRole("button", { name: "Yes, cancel registration" })).toBeEnabled();
       expect(screen.queryByText("Your project is still in this event")).not.toBeInTheDocument();
@@ -109,7 +136,7 @@ describe("EventPageClientWrapper", () => {
       arrange();
       renderWrapper(EventRole.Participant);
 
-      openDialog();
+      await openDialog();
 
       expect(await screen.findByRole("button", { name: "Yes, cancel registration" })).toBeEnabled();
     });
@@ -117,7 +144,7 @@ describe("EventPageClientWrapper", () => {
     it("does not look up projects for judges and mentors", async () => {
       renderWrapper(EventRole.Judge);
 
-      openDialog();
+      await openDialog();
 
       expect(await screen.findByRole("button", { name: "Yes, cancel registration" })).toBeEnabled();
       expect(fetchMock).not.toHaveBeenCalled();

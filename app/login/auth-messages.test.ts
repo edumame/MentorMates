@@ -1,4 +1,12 @@
-import { getNetworkErrorMessage, getPasswordResetErrorMessage, getSignUpErrorMessage, GENERIC_SIGN_UP_ERROR } from "./auth-messages";
+import {
+  getNetworkErrorMessage,
+  getPasswordResetErrorMessage,
+  getResendConfirmationErrorMessage,
+  getSignUpErrorMessage,
+  isRateLimitError,
+  GENERIC_SIGN_UP_ERROR,
+} from "./auth-messages";
+import { MIN_PASSWORD_LENGTH } from "@/features/user/authentication/password-policy";
 
 describe("auth messages (PUB-016)", () => {
   it.each([
@@ -17,6 +25,30 @@ describe("auth messages (PUB-016)", () => {
   it("maps reset errors without echoing raw provider text", () => {
     expect(getPasswordResetErrorMessage({ code: "over_request_rate_limit" })).toMatch(/Too many/);
     expect(getPasswordResetErrorMessage({ message: "internal db detail" })).not.toMatch(/internal db/);
+  });
+
+  it("states the real minimum length in the weak-password message", () => {
+    expect(getSignUpErrorMessage({ code: "weak_password" })).toContain(
+      `at least ${MIN_PASSWORD_LENGTH} characters`
+    );
+  });
+
+  it.each([
+    [{ code: "over_email_send_rate_limit" }, true],
+    [{ status: 429 }, true],
+    [{ message: "Email rate limit exceeded" }, true],
+    [{ code: "unexpected_failure", status: 500 }, false],
+    [null, false],
+    [undefined, false],
+  ])("detects rate limiting for %p", (error, expected) => {
+    expect(isRateLimitError(error)).toBe(expected);
+  });
+
+  it("maps resend errors without echoing raw provider text", () => {
+    expect(getResendConfirmationErrorMessage({ status: 429 })).toMatch(/wait a minute/);
+    const generic = getResendConfirmationErrorMessage({ message: "internal smtp detail" });
+    expect(generic).toMatch(/couldn't resend/);
+    expect(generic).not.toMatch(/smtp/);
   });
 
   it("only includes setup hints in development", () => {

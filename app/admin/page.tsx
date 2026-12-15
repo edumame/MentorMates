@@ -283,6 +283,45 @@ export default function AdminPage() {
     });
   };
 
+  const clearPendingRejection = (eventId: string) =>
+    setPendingRejections((prev) => {
+      if (!prev.has(eventId)) return prev;
+      const updated = new Set(prev);
+      updated.delete(eventId);
+      return updated;
+    });
+
+  // L15: while a rejection reason is being typed the event is still saved as
+  // (say) "Submitted"; the select shows the pending choice so it matches the
+  // reason box below it.
+  const getDisplayedApprovalStatus = (event: AdminEventItem): ApprovalStatus =>
+    pendingRejections.has(event.event_id)
+      ? ApprovalStatus.Rejected
+      : event.approval_status || ApprovalStatus.NotSubmitted;
+
+  // Shared by the Featured and Approval Queue tabs.
+  const handleApprovalStatusSelect = (
+    event: AdminEventItem,
+    newStatus: ApprovalStatus
+  ) => {
+    if (newStatus === ApprovalStatus.Rejected) {
+      const reason = rejectionReasons[event.event_id] || "";
+      if (reason.trim() === "") {
+        // Nothing is saved until a reason is applied.
+        setPendingRejections((prev) => new Set(prev).add(event.event_id));
+        return;
+      }
+      updateEventStatus(event.event_id, "approval_status", newStatus, reason);
+      return;
+    }
+
+    clearPendingRejection(event.event_id);
+    // Picking the saved status again only cancels a pending rejection.
+    const savedStatus = event.approval_status || ApprovalStatus.NotSubmitted;
+    if (newStatus === savedStatus) return;
+    updateEventStatus(event.event_id, "approval_status", newStatus);
+  };
+
   const updateEventStatus = async (
     eventId: string,
     field: "featured" | "approval_status",
@@ -348,6 +387,8 @@ export default function AdminPage() {
 
       // Update rejection reasons state
       if (field === "approval_status") {
+        // The saved status now speaks for itself; drop the pending choice.
+        clearPendingRejection(eventId);
         if (value === ApprovalStatus.Rejected && rejectionReason) {
           setRejectionReasons((prev) => ({
             ...prev,
@@ -841,46 +882,10 @@ export default function AdminPage() {
                                   Approval Status
                                 </label>
                                 <Select
-                                  value={
-                                    event.approval_status ||
-                                    ApprovalStatus.NotSubmitted
+                                  value={getDisplayedApprovalStatus(event)}
+                                  onValueChange={(value) =>
+                                    handleApprovalStatusSelect(event, value as ApprovalStatus)
                                   }
-                                  onValueChange={(value) => {
-                                    const newStatus = value as ApprovalStatus;
-                                    if (newStatus === ApprovalStatus.Rejected) {
-                                      // If rejecting, check if we have a reason
-                                      const reason = rejectionReasons[event.event_id] || "";
-                                      if (!reason || reason.trim() === "") {
-                                        // Mark as pending rejection to show textarea
-                                        setPendingRejections((prev) => new Set(prev).add(event.event_id));
-                                        return;
-                                      }
-                                      // Clear pending flag and update
-                                      setPendingRejections((prev) => {
-                                        const updated = new Set(prev);
-                                        updated.delete(event.event_id);
-                                        return updated;
-                                      });
-                                      updateEventStatus(
-                                        event.event_id,
-                                        "approval_status",
-                                        newStatus,
-                                        reason
-                                      );
-                                    } else {
-                                      // Clear pending rejection if changing away from rejected
-                                      setPendingRejections((prev) => {
-                                        const updated = new Set(prev);
-                                        updated.delete(event.event_id);
-                                        return updated;
-                                      });
-                                      updateEventStatus(
-                                        event.event_id,
-                                        "approval_status",
-                                        newStatus
-                                      );
-                                    }
-                                  }}
                                   disabled={updatingEventId === event.event_id}
                                 >
                                   <SelectTrigger className="w-full">
@@ -1051,7 +1056,7 @@ export default function AdminPage() {
 
                           {/* Approval Log */}
                           <div className="bg-white rounded-lg p-3 sm:p-4 border border-gray-200">
-                            <ApprovalLog eventId={event.event_id} />
+                            <ApprovalLog eventId={event.event_id} currentStatus={event.approval_status} />
                           </div>
                         </div>
                       </div>
@@ -1464,46 +1469,10 @@ export default function AdminPage() {
                                               Approval Status
                                             </label>
                                             <Select
-                                              value={
-                                                event.approval_status ||
-                                                ApprovalStatus.NotSubmitted
-                                              }
-                                              onValueChange={(value) => {
-                                                const newStatus = value as ApprovalStatus;
-                                                if (newStatus === ApprovalStatus.Rejected) {
-                                                  // If rejecting, check if we have a reason
-                                                  const reason = rejectionReasons[event.event_id] || "";
-                                                  if (!reason || reason.trim() === "") {
-                                                    // Mark as pending rejection to show textarea
-                                                    setPendingRejections((prev) => new Set(prev).add(event.event_id));
-                                                    return;
-                                                  }
-                                                  // Clear pending flag and update
-                                                  setPendingRejections((prev) => {
-                                                    const updated = new Set(prev);
-                                                    updated.delete(event.event_id);
-                                                    return updated;
-                                                  });
-                                                  updateEventStatus(
-                                                    event.event_id,
-                                                    "approval_status",
-                                                    newStatus,
-                                                    reason
-                                                  );
-                                                } else {
-                                                  // Clear pending rejection if changing away from rejected
-                                                  setPendingRejections((prev) => {
-                                                    const updated = new Set(prev);
-                                                    updated.delete(event.event_id);
-                                                    return updated;
-                                                  });
-                                                  updateEventStatus(
-                                                    event.event_id,
-                                                    "approval_status",
-                                                    newStatus
-                                                  );
-                                                }
-                                              }}
+                                              value={getDisplayedApprovalStatus(event)}
+                                  onValueChange={(value) =>
+                                    handleApprovalStatusSelect(event, value as ApprovalStatus)
+                                  }
                                               disabled={
                                                 updatingEventId ===
                                                 event.event_id
@@ -1592,18 +1561,6 @@ export default function AdminPage() {
                                                       });
                                                       return;
                                                     }
-                                                    // Clear pending flag
-                                                    setPendingRejections((prev) => {
-                                                      const updated = new Set(prev);
-                                                      updated.delete(event.event_id);
-                                                      return updated;
-                                                    });
-                                                    // Clear pending flag
-                                                    setPendingRejections((prev) => {
-                                                      const updated = new Set(prev);
-                                                      updated.delete(event.event_id);
-                                                      return updated;
-                                                    });
                                                     updateEventStatus(
                                                       event.event_id,
                                                       "approval_status",
@@ -1696,7 +1653,7 @@ export default function AdminPage() {
 
                                       {/* Approval Log */}
                                       <div className="bg-white rounded-lg p-3 sm:p-4 border border-gray-200">
-                                        <ApprovalLog eventId={event.event_id} />
+                                        <ApprovalLog eventId={event.event_id} currentStatus={event.approval_status} />
                                       </div>
                                     </div>
                                   </div>

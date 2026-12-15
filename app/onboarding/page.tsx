@@ -1,7 +1,8 @@
 "use client";
 
 import { OPEN_SOURCE } from "@/lib/config/open-source";
-import { useMemo } from "react";
+import { HOME_LOGO_LINK_LABEL } from "@/lib/constants/branding";
+import { useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -42,12 +43,25 @@ import {
   PLATFORM_ROLE_REDIRECTS,
   type PlatformRole,
 } from "@/features/user/onboarding/questions-data";
-import { ONBOARDING_SKIP_STATUS } from "@/features/user/onboarding/metadata";
+import {
+  hasCompletedOnboarding,
+  ONBOARDING_SKIP_STATUS,
+} from "@/features/user/onboarding/metadata";
+import {
+  DISPLAY_NAME_MAX_LENGTH,
+  getOnboardingDisplayNamePrefill,
+  normalizeDisplayName,
+} from "@/features/user/onboarding/display-name";
+import { publishProfileDisplayName } from "@/features/user/profiles/account-display-name";
+import { supabase } from "@/lib/supabase";
+import { Input } from "@/components/ui/input";
 import { useStepNavigation } from "@/features/projects/components/forms/hooks/useStepNavigation";
 import { getSafeRedirectPath } from "@/features/user/authentication/redirect/redirect-url";
 import { cn } from "@/lib/utils";
 
 type FormValues = {
+  /** Saved to user_profiles.display_name, not part of the questionnaire answers. */
+  displayName: string;
   familiarity: string;
   mainGoals: string[];
   role: string;
@@ -98,6 +112,12 @@ export default function OnboardingPage() {
     [searchParams]
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // "loading" until we know whether this user already finished onboarding, so
+  // the questions never flash before a redirect.
+  const [pageState, setPageState] = useState<"loading" | "ready" | "redirecting">(
+    "loading"
+  );
+  const [userId, setUserId] = useState<string | null>(null);
 
   /** Tools step temporarily removed (was Q5); `aiTools` / `nonAiTools` stay [] in payload. */
   const totalSteps = 5;
@@ -105,6 +125,7 @@ export default function OnboardingPage() {
 
   const form = useForm<FormValues>({
     defaultValues: {
+      displayName: "",
       familiarity: "",
       mainGoals: [],
       role: "",
@@ -115,6 +136,93 @@ export default function OnboardingPage() {
     },
     mode: "onChange",
   });
+
+  const { getFieldState, setValue } = form;
+  useEffect(() => {
+    let active = true;
+
+    const load = async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!active) return;
+        if (!user) {
+          // Signed-out visitors are handled by the auth redirect; nothing to load.
+          setPageState("ready");
+          return;
+        }
+        setUserId(user.id);
+
+        const { data: profile, error } = await supabase
+          .from("user_profiles")
+          .select("display_name, onboarding_metadata")
+          .eq("uid", user.id)
+          .maybeSingle();
+        if (!active) return;
+        if (error) {
+          // Onboarding is optional: a failed lookup must not block the page.
+          console.error("Error loading onboarding state:", error);
+        }
+
+        // Completed onboarding cannot be reopened. A skip is not completion
+        // (see hasCompletedOnboarding), so skippers can still come back.
+        if (
+          hasCompletedOnboarding(
+            profile?.onboarding_metadata as
+              | Record<string, unknown>
+              | null
+              | undefined
+          )
+        ) {
+          setPageState("redirecting");
+          router.replace(returnUrl || "/");
+          return;
+        }
+
+        // Never overwrite something the user already typed.
+        if (!getFieldState("displayName").isDirty) {
+          setValue(
+            "displayName",
+            getOnboardingDisplayNamePrefill({
+              profileDisplayName: profile?.display_name,
+              user,
+            })
+          );
+        }
+        setPageState("ready");
+      } catch (error) {
+        if (!active) return;
+        console.error("Error loading onboarding state:", error);
+        setPageState("ready");
+      }
+    };
+    void load();
+
+    return () => {
+      active = false;
+    };
+  }, [router, returnUrl, getFieldState, setValue]);
+
+  /** POSTs onboarding state; the name (when valid) is saved with it. */
+  async function saveOnboarding(
+    body: Record<string, unknown>,
+    displayName: string | null
+  ) {
+    const res = await fetch("/api/onboarding", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(displayName ? { ...body, displayName } : body),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data?.error || "Failed to save");
+    }
+    // Updates the sidebar / account menu without a reload.
+    if (userId && displayName) {
+      publishProfileDisplayName(userId, displayName);
+    }
+  }
 
   const familiarityOptions = FAMILIARITY_OPTIONS;
   const goalOptions = GOAL_OPTIONS;
@@ -128,20 +236,15 @@ export default function OnboardingPage() {
     setIsSubmitting(true);
     try {
       form.clearErrors("root");
-      const payload = {
-        version: 3,
-        completedAt: new Date().toISOString(),
-        answers: values,
-      };
-      const res = await fetch("/api/onboarding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || "Failed to save");
-      }
+      const { displayName, ...answers } = values;
+      await saveOnboarding(
+        {
+          version: 3,
+          completedAt: new Date().toISOString(),
+          answers,
+        },
+        normalizeDisplayName(displayName)
+      );
 
       // Redirect based on platform role selection
       const platformRole = values.platformRole as PlatformRole;
@@ -163,19 +266,15 @@ export default function OnboardingPage() {
     setIsSubmitting(true);
     try {
       form.clearErrors("root");
-      const res = await fetch("/api/onboarding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      // Skipping the questions still keeps a name the user has entered.
+      await saveOnboarding(
+        {
           version: 4,
           status: ONBOARDING_SKIP_STATUS,
           skippedAt: new Date().toISOString(),
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || "Failed to save");
-      }
+        },
+        normalizeDisplayName(form.getValues("displayName"))
+      );
 
       router.push(returnUrl || "/");
     } catch {
@@ -204,7 +303,10 @@ export default function OnboardingPage() {
   function isCurrentStepValid(): boolean {
     switch (currentStep) {
       case 1:
-        return !!watchedValues.familiarity;
+        return (
+          normalizeDisplayName(watchedValues.displayName) !== null &&
+          !!watchedValues.familiarity
+        );
       case 2:
         return Array.isArray(watchedValues.mainGoals) && watchedValues.mainGoals.length > 0;
       case 3:
@@ -264,7 +366,7 @@ export default function OnboardingPage() {
       {/* LEFT: form column */}
       <main className="flex min-h-screen flex-1 flex-col bg-white lg:h-screen lg:max-h-screen">
         <header className="shrink-0 px-6 pt-5 pb-0 lg:px-10 lg:pt-6">
-          <Link href="/" className="inline-flex items-center gap-2">
+          <Link href="/" aria-label={HOME_LOGO_LINK_LABEL} className="inline-flex items-center gap-2">
             <Image
               src="/mentormate.png"
               alt="MentorMates"
@@ -277,12 +379,58 @@ export default function OnboardingPage() {
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-0 pt-10 lg:px-10 lg:pt-12">
           <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
+            <h1 className="mb-4 shrink-0 text-base font-semibold text-[color:var(--Color-Scheme-1-Text)]">
+              Welcome to MentorMates! Let&apos;s set up your account
+            </h1>
+            {pageState !== "ready" ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                {pageState === "redirecting"
+                  ? "You've already completed onboarding. Redirecting…"
+                  : "Loading…"}
+              </p>
+            ) : (
+            <>
             <StepHeader />
             <Form {...form}>
               <form
                 className="flex min-h-0 flex-1 flex-col gap-0"
                 onSubmit={form.handleSubmit(handleSubmit)}
               >
+                {/* Step 1: Display name (so the account is not shown as an email prefix) */}
+                {currentStep === 1 && (
+                  <FormField
+                    control={form.control}
+                    name="displayName"
+                    render={({ field }) => (
+                      <FormItem className="mb-6 shrink-0 space-y-2">
+                        <FormLabel className="text-sm font-medium">
+                          What should we call you?
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type="text"
+                            autoComplete="name"
+                            placeholder="Your name"
+                            maxLength={DISPLAY_NAME_MAX_LENGTH}
+                            aria-required="true"
+                            // Enter would submit the whole form from step 1,
+                            // before the remaining questions are answered.
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") event.preventDefault();
+                            }}
+                          />
+                        </FormControl>
+                        <p className={ONBOARDING_HELPER_TEXT_CLASSNAME}>
+                          Shown on your profile and to your teammates. You can
+                          change it later.
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
                 {/* Step 1: Familiarity */}
                 {currentStep === 1 && (
                   <FormField
@@ -645,6 +793,8 @@ export default function OnboardingPage() {
                 </div>
               </form>
             </Form>
+            </>
+            )}
           </div>
         </div>
         <div className="lg:hidden">

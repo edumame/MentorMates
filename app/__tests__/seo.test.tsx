@@ -33,7 +33,8 @@ import { seoMetadata as metadata } from "../seo-metadata";
 describe("SEO: Metadata export", () => {
   it("has a descriptive title with keywords", () => {
     expect(metadata.title).toBeDefined();
-    const title = String(metadata.title);
+    // `title` is { default, template }: the default is the landing title.
+    const title = (metadata.title as { default: string }).default;
     expect(title.length).toBeGreaterThanOrEqual(30);
     expect(title.length).toBeLessThanOrEqual(70);
     expect(title.toLowerCase()).toContain("mentormates");

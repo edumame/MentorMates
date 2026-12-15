@@ -8,9 +8,8 @@ import {
   markdownRemarkPlugins,
 } from "@/components/markdown/plugins";
 import { normalizeBullets } from "@/lib/markdown/normalize-bullets";
-import { Trophy, Plus } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { formatPrizeDisplay } from "@/lib/utils/prize-display";
-import { Button } from "@/components/ui/button";
 import {
   Accordion,
   AccordionContent,
@@ -65,7 +64,6 @@ interface EventPageContentProps {
   hasJoined: boolean;
   userRole?: EventRole | null;
   userProjects?: ComponentProps<typeof UserProjectSection>["projects"];
-  eventSlug?: string | null;
   submissionDeadline?: string | null;
   judges?: {
     id: string;
@@ -82,7 +80,6 @@ export function EventPageContent({
   hasJoined,
   userRole,
   userProjects = [],
-  eventSlug,
   submissionDeadline,
   judges = [],
 }: EventPageContentProps) {
@@ -115,8 +112,6 @@ export function EventPageContent({
       {hasJoined && displayRole === EventRole.Participant && (
         <UserProjectSection
           projects={userProjects}
-          eventId={event.event_id}
-          eventSlug={eventSlug}
           submissionDeadline={submissionDeadline}
         />
       )}
@@ -439,21 +434,8 @@ export function EventPageContent({
         </>
       )}
 
-      {/* Bottom Submit CTA — mirrors header button so participants don't have to scroll back up */}
-      {hasJoined && userRole === EventRole.Participant && (
-        <div className="mt-8 flex justify-center border-t pt-8">
-          <Button
-            asChild
-            size="lg"
-            className="rounded-full gap-2 px-8"
-          >
-            <Link href={`/projects/submit?eventId=${event.event_id}`}>
-              <Plus className="h-5 w-5" />
-              Submit Your Project
-            </Link>
-          </Button>
-        </div>
-      )}
+      {/* No bottom "Submit Your Project" CTA: the header's "Submit Project"
+          button is the single entry point to the submission form (L5). */}
     </div>
   );
 }

@@ -22,6 +22,13 @@ import {
   CONSENT_QUERY_PARAMS,
 } from "@/features/user/authentication/signup-consent";
 import { getPostAuthRedirectPath } from "@/features/user/onboarding/metadata";
+import { PasswordField } from "@/features/user/authentication/components/PasswordField";
+import {
+  PASSWORD_RULE_HINT,
+  validateNewPassword,
+} from "@/features/user/authentication/password-policy";
+import { savePendingEmailConfirmation } from "@/features/user/authentication/pending-email-confirmation";
+import { HOME_LOGO_LINK_LABEL } from "@/lib/constants/branding";
 
 const supabase = createClient();
 
@@ -219,6 +226,8 @@ function LoginContent({
   const [notice, setNotice] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Sign-up only: guards against a typo locking the user out of a new account.
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
@@ -289,18 +298,20 @@ function LoginContent({
     const networkErrorMessage = getNetworkErrorMessage();
 
     if (isSignUp) {
-      if (password.length < 6) {
-        setError("Password must be at least 6 characters long");
+      const passwordCheck = validateNewPassword(password, confirmPassword);
+      if (!passwordCheck.valid) {
+        setError(passwordCheck.message);
         setLoading(false);
         return;
       }
 
       try {
+        const emailRedirectTo = getAuthCallbackUrl(redirectTarget);
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: getAuthCallbackUrl(redirectTarget),
+            emailRedirectTo,
             data: buildSignupConsentMetadata({ acceptedTerms, marketingOptIn }),
           },
         });
@@ -325,6 +336,8 @@ function LoginContent({
           return;
         }
 
+        // Lets the confirmation page name the address and resend the email.
+        savePendingEmailConfirmation({ email, emailRedirectTo });
         setLoading(false);
         router.push(`${cleanBaseUrl}/confirmation`);
         return;
@@ -432,6 +445,7 @@ function LoginContent({
       onModeChange?.(next);
       return next;
     });
+    setConfirmPassword("");
     setError("");
   };
 
@@ -441,7 +455,7 @@ function LoginContent({
       <main className="flex flex-col h-screen">
         {/* NAV / logo */}
         <div className="flex items-center gap-3 px-6 pt-6">
-          <Link href="/">
+          <Link href="/" aria-label={HOME_LOGO_LINK_LABEL}>
             <Image
               src="/mentormate.png"
               alt="MentorMates"
@@ -487,24 +501,36 @@ function LoginContent({
                 />
               </div>
 
-              <div>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                  autoComplete={isSignUp ? "new-password" : "current-password"}
-                  placeholder="Password"
-                  aria-label="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full rounded-lg border border-slate-300 px-4 py-3 text-base placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              <PasswordField
+                id="password"
+                name="password"
+                label="Password"
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                describedBy={isSignUp ? "password-hint" : undefined}
+              />
+
+              {isSignUp && (
+                <PasswordField
+                  id="confirm-password"
+                  name="confirm-password"
+                  label="Confirm password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  invalid={
+                    confirmPassword !== "" && confirmPassword !== password
+                  }
                 />
-              </div>
+              )}
 
               {!isSignUp ? (
                 <div className="flex items-center justify-between">
-                  <label className="inline-flex items-center gap-2 text-sm text-slate-800">
+                  <label
+                    htmlFor="remember-me"
+                    className="inline-flex items-center gap-2 text-sm text-slate-800"
+                  >
                     <input
                       id="remember-me"
                       name="remember-me"
@@ -524,10 +550,13 @@ function LoginContent({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="text-xs text-slate-600">
-                    Use at least 6 characters. Strong &amp; unique is best.
+                  <div id="password-hint" className="text-xs text-slate-600">
+                    {PASSWORD_RULE_HINT}
                   </div>
-                  <label className="flex items-start gap-2 text-sm text-slate-800">
+                  <label
+                    htmlFor="accept-terms"
+                    className="flex items-start gap-2 text-sm text-slate-800"
+                  >
                     <input
                       id="accept-terms"
                       name="accept-terms"
@@ -562,7 +591,10 @@ function LoginContent({
                       .
                     </span>
                   </label>
-                  <label className="flex items-start gap-2 text-sm text-slate-800">
+                  <label
+                    htmlFor="marketing-opt-in"
+                    className="flex items-start gap-2 text-sm text-slate-800"
+                  >
                     <input
                       id="marketing-opt-in"
                       name="marketing-opt-in"
@@ -614,8 +646,10 @@ function LoginContent({
                 className="w-full justify-center gap-3 text-slate-900"
                 type="button"
               >
-                {/* G icon */}
+                {/* G icon: decorative, the visible text names the button */}
                 <svg
+                  aria-hidden="true"
+                  focusable="false"
                   xmlns="http://www.w3.org/2000/svg"
                   width="19"
                   height="18"

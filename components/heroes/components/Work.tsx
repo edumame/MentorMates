@@ -5,6 +5,7 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { EVENTS_HOSTED_LABEL } from "@/lib/config/site";
 
 export function Work() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -20,7 +21,7 @@ export function Work() {
       id: "01",
       title: "Learn",
       description:
-        "Browse 20+ events tailored for you. Find your next challenge and register in just a few clicks.",
+        `Browse ${EVENTS_HOSTED_LABEL} events tailored for you. Find your next challenge and register in just a few clicks.`,
       image: "/img/join.png",
       side: "left" as const,
     },
@@ -218,7 +219,7 @@ export function Work() {
           create impactful solutions.
         </p>
 
-        <Button variant="default">
+        <Button variant="default" asChild>
           <Link href="/join">Get started</Link>
         </Button>
       </div>

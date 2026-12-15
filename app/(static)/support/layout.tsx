@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 // Distinct page title/description (PUB-017); the page itself may be a client component.
 export const metadata: Metadata = {
-  title: "Support | MentorMates",
+  title: "Support",
   description: "Contact MentorMates support.",
 };
 

@@ -44,6 +44,11 @@ import { z } from "zod";
 import { webUrlSchema } from "@/lib/users/profile-links";
 import { avatarObjectPath } from "@/lib/users/avatar-upload";
 import { publishProfileDisplayName } from "@/features/user/profiles/account-display-name";
+import {
+  getProfileCompletionChecklist,
+  isProfileCompletionFieldRequired,
+  type ProfileCompletionFieldKey,
+} from "@/features/user/profile/profile-completion";
 
 // Interface for events with role information
 interface EventWithRole extends EventDetails {
@@ -121,6 +126,11 @@ interface ProjectWithTracks extends Project {
 }
 
 // Tab definitions for the profile page
+/** "(required)" / "(optional)" next to a field label, from the shared rule. */
+function completionFieldHint(key: ProfileCompletionFieldKey): string {
+  return isProfileCompletionFieldRequired(key) ? "(required)" : "(optional)";
+}
+
 const PROFILE_TABS = {
   PROJECTS: "projects",
   EVENTS: "events",
@@ -177,28 +187,17 @@ export default function ProfilePage() {
   // Check if the current user is viewing their own profile
   const isOwnProfile = session?.user?.id === userId;
 
-  // "Minimum required" fields to consider the profile complete.
-  // These power the checklist UI inside the edit modal.
-  const requiredChecklist = [
-    {
-      key: "affiliation",
-      label: "School / Company",
-      isComplete: newAffiliation.trim().length > 0,
-    },
-    {
-      key: "phone_number",
-      label: "Phone number (private)",
-      isComplete: newPhoneNumber.trim().length > 0,
-    },
-    {
-      key: "linkedin",
-      label: "LinkedIn URL",
-      isComplete: (newSocialLinks.linkedin ?? "").trim().length > 0,
-    },
-  ] as const;
+  // Checklist inside the edit modal. The rule (which fields exist and which
+  // are required) lives in profile-completion.ts, shared with the bell
+  // notification and the avatar badge, so they cannot disagree.
+  const completionChecklist = getProfileCompletionChecklist({
+    affiliation: newAffiliation,
+    phone_number: newPhoneNumber,
+    links: { linkedin: newSocialLinks.linkedin ?? "" },
+  });
 
-  const missingRequiredCount = requiredChecklist.filter(
-    (item) => !item.isComplete
+  const missingRequiredCount = completionChecklist.filter(
+    (item) => item.required && !item.isComplete
   ).length;
 
   // Every way of opening the edit modal must go through here: saving sends the
@@ -1153,7 +1152,7 @@ export default function ProfilePage() {
                 <div className="rounded-xl border border-black/10 bg-amber-50 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[14px] font-medium text-zinc-900">
-                      Minimum required to complete your profile
+                      Complete your profile
                     </p>
                     <span className="text-[12px] text-zinc-700 bg-white/70 border border-black/10 rounded-full px-2 py-0.5">
                       {missingRequiredCount === 0
@@ -1162,7 +1161,7 @@ export default function ProfilePage() {
                     </span>
                   </div>
                   <div className="mt-3 space-y-2">
-                    {requiredChecklist.map((item) => (
+                    {completionChecklist.map((item) => (
                       <div
                         key={item.key}
                         className="flex items-center gap-2 text-[13px]"
@@ -1180,13 +1179,17 @@ export default function ProfilePage() {
                           }
                         >
                           {item.label}
+                          {!item.required && (
+                            <span className="text-zinc-500"> (optional)</span>
+                          )}
                         </span>
                       </div>
                     ))}
                   </div>
                   <p className="mt-3 text-[12px] text-zinc-600">
-                    These are the fields we use for the profile completion
-                    notification.
+                    Only the required fields count toward the profile
+                    completion notification. Optional fields help others
+                    connect with you.
                   </p>
                 </div>
 
@@ -1388,7 +1391,9 @@ export default function ProfilePage() {
                 <div className="space-y-2">
                   <label className="text-base text-black">
                     School / Company{" "}
-                    <span className="text-[12px] text-zinc-600">(required)</span>
+                    <span className="text-[12px] text-zinc-600">
+                      {completionFieldHint("affiliation")}
+                    </span>
                   </label>
                   <div
                     className={`h-11 bg-white border rounded-xl flex items-center px-3 gap-3 ${
@@ -1428,7 +1433,9 @@ export default function ProfilePage() {
                 <div className="space-y-2">
                   <label className="text-base text-black">
                     Phone number (private){" "}
-                    <span className="text-[12px] text-zinc-600">(required)</span>
+                    <span className="text-[12px] text-zinc-600">
+                      {completionFieldHint("phone_number")}
+                    </span>
                   </label>
                   <div
                     className={`h-11 bg-white border rounded-xl flex items-center px-3 gap-3 ${
@@ -1484,7 +1491,7 @@ export default function ProfilePage() {
                       <p className="text-[12px] text-zinc-600 mb-1">
                         LinkedIn{" "}
                         <span className="text-[12px] text-zinc-600">
-                          (required)
+                          {completionFieldHint("linkedin")}
                         </span>
                       </p>
                       <div

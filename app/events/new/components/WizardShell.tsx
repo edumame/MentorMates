@@ -25,10 +25,22 @@ interface WizardShellProps {
   setEvent: React.Dispatch<React.SetStateAction<WizardEventData>>;
   /** Called before moving forward from Details; return false to stay there. */
   canLeaveDetails?: () => boolean;
+  /**
+   * Set while Details has an error the organizer must be shown: the wizard
+   * returns to the Details step (e.g. when saving from a later step after an
+   * import changed the details).
+   */
+  returnToDetails?: boolean;
   children: (step: number) => React.ReactNode;
 }
 
-export function WizardShell({ event, setEvent, canLeaveDetails, children }: WizardShellProps) {
+export function WizardShell({
+  event,
+  setEvent,
+  canLeaveDetails,
+  returnToDetails = false,
+  children,
+}: WizardShellProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(0);
@@ -46,6 +58,10 @@ export function WizardShell({ event, setEvent, canLeaveDetails, children }: Wiza
     if (currentStep === 0 && next > 0 && canLeaveDetails && !canLeaveDetails()) return;
     setCurrentStep(next);
   };
+
+  useEffect(() => {
+    if (returnToDetails) setCurrentStep(0);
+  }, [returnToDetails]);
 
   // Scroll to top when switching steps
   useEffect(() => {
@@ -123,6 +139,7 @@ export function WizardShell({ event, setEvent, canLeaveDetails, children }: Wiza
                 onChange={(e) => setScrapeUrl(e.target.value)}
                 disabled={scraping}
                 placeholder="Paste a hackathon URL to auto-fill..."
+                aria-label="Hackathon URL to import details from"
                 className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
               />
             </div>

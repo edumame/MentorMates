@@ -3,7 +3,7 @@ import { SubmitEventPageContent } from "./submit-page-content";
 export const dynamic = "force-static";
 
 export const metadata = {
-  title: "Submit Event — MentorMates",
+  title: "Submit Event",
   description:
     "Submit your event for placement on the MentorMates events calendar. Open to anyone — no sign-in required.",
 };

@@ -91,3 +91,13 @@ it.each([
   act(() => publishProfileDisplayName("u1", "Ada Renamed"));
   expect(menu).toHaveTextContent("Ada Renamed");
 });
+
+it("SideNav logo link is named by its destination (L17)", () => {
+  render(<SideNav showLogoAtTop />);
+  expect(screen.getByRole("link", { name: "MentorMates home" })).toHaveAttribute("href", "/");
+});
+
+it("SideNav renders no logo link unless asked to", () => {
+  render(<SideNav />);
+  expect(screen.queryByRole("link", { name: "MentorMates home" })).not.toBeInTheDocument();
+});

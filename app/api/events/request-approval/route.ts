@@ -80,6 +80,41 @@ const payloadSchema = z
     message: "Either event or eventId must be provided",
   });
 
+const SUBMISSION_LOG_NOTE = "Event submitted for approval";
+
+/**
+ * Records the submission in the event's approval history (L15).
+ *
+ * Written with the service client: RLS on event_approval_logs only lets
+ * admins insert, so the organizer's own client was silently refused and the
+ * admin console showed "No approval history yet" for submitted events. The
+ * caller has already been authorised as the event's owner or organizer.
+ * `admin_user_id` is the acting user, here the submitter.
+ *
+ * A failed log must not fail the submission, which has already been saved.
+ */
+async function logSubmission(
+  serviceSupabase: ReturnType<typeof createSupabaseServiceClient>,
+  {
+    eventId,
+    previousStatus,
+    submitterId,
+  }: { eventId: string; previousStatus: ApprovalStatus; submitterId: string },
+) {
+  try {
+    const { error } = await serviceSupabase.from("event_approval_logs").insert({
+      event_id: eventId,
+      previous_status: previousStatus,
+      new_status: ApprovalStatus.Submitted,
+      admin_user_id: submitterId,
+      notes: SUBMISSION_LOG_NOTE,
+    });
+    if (error) console.error("Error logging event submission:", error);
+  } catch (error) {
+    console.error("Error logging event submission:", error);
+  }
+}
+
 export async function POST(req: Request) {
   const supabase = await createSupabaseClient();
   const serviceSupabase = createSupabaseServiceClient();
@@ -167,14 +202,12 @@ export async function POST(req: Request) {
         );
       }
 
-      // Create an approval log entry
-      await supabase.from("event_approval_logs").insert({
-        event_id: eventId,
-        previous_status:
-          existingEvent.approval_status || ApprovalStatus.NotSubmitted,
-        new_status: ApprovalStatus.Submitted,
-        admin_user_id: user.id,
-        notes: "Event submitted for approval",
+      await logSubmission(serviceSupabase, {
+        eventId,
+        previousStatus:
+          (existingEvent.approval_status as ApprovalStatus | null) ||
+          ApprovalStatus.NotSubmitted,
+        submitterId: user.id,
       });
 
       // Send email notification to admins via Resend (fire-and-forget)
@@ -329,13 +362,10 @@ export async function POST(req: Request) {
       }
     }
 
-    // Create an approval log entry
-    await supabase.from("event_approval_logs").insert({
-      event_id: createdEvent.event_id,
-      previous_status: ApprovalStatus.NotSubmitted,
-      new_status: ApprovalStatus.Submitted,
-      admin_user_id: user.id,
-      notes: "Event submitted for approval",
+    await logSubmission(serviceSupabase, {
+      eventId: createdEvent.event_id,
+      previousStatus: ApprovalStatus.NotSubmitted,
+      submitterId: user.id,
     });
 
     // Send email notification to admins via Resend (fire-and-forget)

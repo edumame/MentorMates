@@ -64,6 +64,7 @@ function SortableEventRow({
                 type="text"
                 value={scheduleEvent.name}
                 onChange={(e) => onChange({ name: e.target.value })}
+                aria-label="Schedule item name"
                 placeholder="Event name"
                 className="h-[44px] w-full rounded-[12px] border border-[rgba(0,0,0,0.15)] bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
               />
@@ -74,6 +75,7 @@ function SortableEventRow({
                 type="text"
                 value={scheduleEvent.time}
                 onChange={(e) => onChange({ time: e.target.value })}
+                aria-label="Schedule item time"
                 placeholder="Time (e.g., 10:00 AM)"
                 className="h-[44px] w-full rounded-[12px] border border-[rgba(0,0,0,0.15)] bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
               />
@@ -83,6 +85,7 @@ function SortableEventRow({
             type="text"
             value={scheduleEvent.description}
             onChange={(e) => onChange({ description: e.target.value })}
+            aria-label="Schedule item description"
             placeholder="Description (optional)"
             className="h-[44px] w-full rounded-[12px] border border-[rgba(0,0,0,0.15)] bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
           />
@@ -235,6 +238,7 @@ export function ScheduleEditor({ event, update }: ScheduleEditorProps) {
                   type="text"
                   value={day.date}
                   onChange={(e) => updateDay(dayIndex, { date: e.target.value })}
+                  aria-label={`Day ${dayIndex + 1} label`}
                   placeholder="e.g., Saturday, March 15 or 2026-03-15"
                   className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
                 />

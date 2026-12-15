@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, Suspense } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { EventVisibility } from "@/lib/types";
@@ -30,7 +30,12 @@ import {
   applyScrapedData,
   slugify,
 } from "@/lib/types/wizard";
-import { validateWizardDetails } from "@/lib/events/wizard-details-validation";
+import {
+  firstInvalidWizardDetailsField,
+  getWizardDetailsFieldErrors,
+  validateWizardDetails,
+  type WizardDetailsField,
+} from "@/lib/events/wizard-details-validation";
 import {
   TRACK_NAME_REQUIRED_MESSAGE,
   isBlankTrackName,
@@ -84,6 +89,16 @@ function NewEventPageInner() {
 
   // Wizard state — single source of truth
   const [event, setEvent] = useState<WizardEventData>(INITIAL_WIZARD_EVENT);
+
+  // Inline Details errors stay hidden until the organizer first tries to leave
+  // the step or save; after that they follow the form as it is corrected.
+  const [showDetailsErrors, setShowDetailsErrors] = useState(false);
+  const [detailsFocusField, setDetailsFocusField] = useState<WizardDetailsField | null>(null);
+  const clearDetailsFocusField = useCallback(() => setDetailsFocusField(null), []);
+  const detailsFieldErrors = useMemo(
+    () => (showDetailsErrors ? getWizardDetailsFieldErrors(event, slugify) : undefined),
+    [showDetailsErrors, event]
+  );
 
   // Submit state
   const [creating, setCreating] = useState(false);
@@ -219,9 +234,15 @@ function NewEventPageInner() {
   };
 
   // Details-step rules, shared by "Next", the step breadcrumb and save/publish.
+  // A failed check shows the toast as a summary, marks every invalid field
+  // inline and focuses the first one (L8).
   const detailsAreValid = () => {
     const detailsError = validateWizardDetails(event, slugify);
     if (!detailsError) return true;
+    setShowDetailsErrors(true);
+    setDetailsFocusField(
+      firstInvalidWizardDetailsField(getWizardDetailsFieldErrors(event, slugify))
+    );
     toast({ title: detailsError.title, description: detailsError.message, variant: "destructive" });
     return false;
   };
@@ -479,10 +500,23 @@ function NewEventPageInner() {
       </div>
 
       {/* Wizard */}
-      <WizardShell event={event} setEvent={setEvent} canLeaveDetails={detailsAreValid}>
+      <WizardShell
+        event={event}
+        setEvent={setEvent}
+        canLeaveDetails={detailsAreValid}
+        returnToDetails={detailsFocusField !== null}
+      >
         {(step) => (
           <>
-            {step === 0 && <DetailsStep event={event} setEvent={setEvent} />}
+            {step === 0 && (
+              <DetailsStep
+                event={event}
+                setEvent={setEvent}
+                fieldErrors={detailsFieldErrors}
+                focusField={detailsFocusField}
+                onFocusHandled={clearDetailsFocusField}
+              />
+            )}
             {step === 1 && (
               <WizardSubmissionStep event={event} setEvent={setEvent} />
             )}

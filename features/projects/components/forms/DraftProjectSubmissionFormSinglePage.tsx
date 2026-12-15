@@ -53,7 +53,7 @@ import {
 import { ProjectPrivacySelect } from "@/features/projects/components/forms/components/ProjectPrivacySelect";
 import { ProjectSubmissionSchemaSection } from "@/features/projects/components/forms/components/ProjectSubmissionSchemaSection";
 import { useProjectSubmissionAutosave } from "@/features/projects/components/forms/hooks/useProjectSubmissionAutosave";
-import { getProjectVisibilityDescription } from "@/features/projects/components/forms/utils/projectPrivacy";
+import { getProjectPublishedToast } from "@/features/projects/components/forms/utils/projectPrivacy";
 import {
   buildEffectiveSubmissionFields,
   buildSubmissionFormValues,
@@ -1019,10 +1019,7 @@ export default function DraftProjectSubmissionFormSinglePage({
 
       if (data) {
         setProject(data);
-        toast({
-          title: "Project published",
-          description: getProjectVisibilityDescription(isPrivate),
-        });
+        toast(getProjectPublishedToast({ isPrivate, hasEvent: Boolean(project.event_id) }));
         router.push(`/projects/${projectId}`);
       }
     } catch {
@@ -1072,10 +1069,9 @@ export default function DraftProjectSubmissionFormSinglePage({
 
       setProject(data);
       setShowIntakeDialog(false);
-      toast({
-        title: "Project published",
-        description: `${getProjectVisibilityDescription(isPrivate)} Your intake form was submitted too.`,
-      });
+      toast(
+        getProjectPublishedToast({ isPrivate, hasEvent: Boolean(project.event_id), intakeFormSubmitted: true })
+      );
       router.push(`/projects/${projectId}`);
     } catch {
       toast({

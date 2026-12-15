@@ -69,6 +69,7 @@ export function FAQEditor({ event, update }: FAQEditorProps) {
                 onChange={(e) =>
                   updateFAQ(index, { question: e.target.value })
                 }
+                aria-label={`Question ${index + 1}`}
                 placeholder="e.g., How do I register?"
                 className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
               />
@@ -82,6 +83,7 @@ export function FAQEditor({ event, update }: FAQEditorProps) {
                 onChange={(e) =>
                   updateFAQ(index, { answer: e.target.value })
                 }
+                aria-label={`Answer ${index + 1}`}
                 placeholder="Provide a helpful answer..."
                 rows={3}
                 className="w-full resize-y rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"

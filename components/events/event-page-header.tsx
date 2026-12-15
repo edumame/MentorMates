@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { CalendarDays, MapPin, ArrowUpRight, Plus, Pencil } from "lucide-react";
 import { EventRole } from "@/lib/types";
 import { JoinEventButton } from "./join-event-button";
@@ -20,7 +21,7 @@ interface EventPageHeaderProps {
   userRole?: EventRole | null;
   /**
    * The role currently being viewed (from RoleSwitcher). If provided, this
-   * determines the CTA shown (e.g., presenters see "Create Project").
+   * determines the CTA shown (e.g., presenters see "Submit Project").
    * Falls back to userRole when not provided.
    */
   activeRole?: EventRole | null;
@@ -60,31 +61,48 @@ export function EventPageHeader({
       }),
     };
   })();
+
+  // A cover that fails to load is treated like a missing one, so the page
+  // never shows a tall empty gradient. Reset when the URL changes.
+  const [coverFailed, setCoverFailed] = useState(false);
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverImageUrl]);
+  const hasCover = Boolean(coverImageUrl?.trim()) && !coverFailed;
+
   return (
     <div
       className="bg-white flex min-w-0 max-w-full flex-col w-full overflow-x-clip"
     >
-      {/* Cover Image */}
-      <div className="h-[200px] sm:h-[224px] w-full relative overflow-hidden">
-        {coverImageUrl ? (
+      {/* Cover Image. Without one the band is only as tall as the event tags
+          (L12): a full-height blank block pushed the content below the fold.
+          The tags are in normal flow there so a wrapped row grows the band
+          instead of being clipped. */}
+      <div
+        data-testid="event-cover"
+        data-has-cover={hasCover}
+        className={`${hasCover ? "h-[200px] sm:h-[224px]" : ""} w-full relative overflow-hidden`}
+      >
+        {hasCover ? (
           <>
             <img
               src={coverImageUrl}
               alt={eventName}
               className="w-full h-full object-cover"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                target.style.display = "none";
-              }}
+              onError={() => setCoverFailed(true)}
             />
             <div className="absolute inset-0 w-full h-full bg-gradient-to-b from-[#1e3a8a] to-[#3c73bd] -z-10" />
           </>
         ) : (
-          <div className="w-full h-full bg-gradient-to-b from-[#1e3a8a] to-[#3c73bd]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#1e3a8a] to-[#3c73bd]" />
         )}
 
         {/* Event Tags */}
-        <div className="absolute left-4 md:left-6 top-4 md:top-6 flex flex-wrap gap-1 z-10">
+        <div
+          className={`${
+            hasCover ? "absolute left-4 md:left-6 top-4 md:top-6" : "relative px-4 md:px-6 py-4 md:py-5"
+          } flex flex-wrap gap-1 z-10`}
+        >
           {(eventType.length ? eventType : ["Hackathon"]).map((type) => (
             <div key={type} className="bg-white border border-[rgba(0,0,0,0.15)] px-2.5 py-1 rounded-full">
               <p className="font-semibold text-sm leading-[1.5] text-black whitespace-nowrap">
@@ -150,7 +168,7 @@ export function EventPageHeader({
                             asChild variant="default" className="rounded-full gap-2 w-full"
                           >
                             <Link href={`/projects/submit?eventId=${eventId}`}>
-                              <Plus className="h-6 w-6" /> Create Project
+                              <Plus className="h-6 w-6" /> Submit Project
                             </Link>
                           </Button>
                         );

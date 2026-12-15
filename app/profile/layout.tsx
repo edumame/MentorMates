@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import React from "react";
 import { SidebarLayout } from "@/components/layout/SidebarLayout";
+
+export const metadata: Metadata = { title: "Profile" };
 
 export default function ProfileLayout({
   children,
