@@ -941,6 +941,15 @@ export function JoinEventButton({
     );
   }
 
+  // With a single joinable role there is nothing to choose, so the dialog is
+  // a plain join confirmation instead of a one-option role picker (L4). The
+  // role joined is then always that one role, whatever was selected earlier.
+  const selfJoinableRoles = getSelfJoinableRoles(passwordProtectedRoles);
+  const hasRoleChoice = selfJoinableRoles.length > 1;
+  const joinRole = hasRoleChoice ? selectedRole : selfJoinableRoles[0];
+  const needsPassword = hasRoleChoice && showPasswordInput;
+  const joinsAsParticipant = joinRole === EventRole.Participant;
+
   return (
     <>
       <IntakeFormDialog
@@ -973,7 +982,11 @@ export function JoinEventButton({
         >
           <DialogHeader>
             <DialogTitle>
-              {showPricingTiers ? "Select Pricing Tier" : "Choose Your Role"}
+              {showPricingTiers
+                ? "Select Pricing Tier"
+                : hasRoleChoice
+                  ? "Choose Your Role"
+                  : `Join ${event?.event_name || eventName}`}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
@@ -996,22 +1009,34 @@ export function JoinEventButton({
               </div>
             ) : (
               <div className="space-y-2">
-                <label className="text-sm font-medium">Select your role:</label>
-                <Select value={selectedRole} onValueChange={handleRoleSelect}>
-                  <SelectTrigger className="relative w-full flex text-left pl-10">
-                    <Users className="h-6 w-6 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <SelectValue placeholder="Select your role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {getSelfJoinableRoles(passwordProtectedRoles).map((role) => (
-                      <SelectItem key={role} value={role}>
-                        {getRoleLabel(role, roleLabels)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {hasRoleChoice ? (
+                  <>
+                    <label className="text-sm font-medium">Select your role:</label>
+                    <Select value={selectedRole} onValueChange={handleRoleSelect}>
+                      <SelectTrigger className="relative w-full flex text-left pl-10">
+                        <Users className="h-6 w-6 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <SelectValue placeholder="Select your role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {selfJoinableRoles.map((role) => (
+                          <SelectItem key={role} value={role}>
+                            {getRoleLabel(role, roleLabels)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    You&apos;re joining as{" "}
+                    <span className="font-medium text-foreground">
+                      {getRoleLabel(joinRole, roleLabels)}
+                    </span>
+                    .
+                  </p>
+                )}
 
-                {requiresApproval && selectedRole === EventRole.Participant && (
+                {requiresApproval && joinsAsParticipant && (
                   <div className="space-y-2">
                     <p className="text-xs text-muted-foreground">
                       Your request will be reviewed by the event organizers.
@@ -1019,7 +1044,7 @@ export function JoinEventButton({
                   </div>
                 )}
 
-                {showPasswordInput && (
+                {needsPassword && (
                   <div className="space-y-2">
                     <label className="text-sm font-medium">Enter password:</label>
                     <div className="flex items-center justify-start relative">
@@ -1036,11 +1061,11 @@ export function JoinEventButton({
                 )}
 
                 <Button
-                  onClick={() => handleJoinEvent()}
+                  onClick={() => handleJoinEvent({ role: joinRole })}
                   disabled={
                     isLoading ||
-                    (showPasswordInput && !password) ||
-                    (isFull && selectedRole === EventRole.Participant)
+                    (needsPassword && !password) ||
+                    (isFull && joinsAsParticipant)
                   }
                   variant="default"
                   className="w-full rounded-full !mt-5"
@@ -1048,13 +1073,13 @@ export function JoinEventButton({
                   <Ticket className="h-6 w-6 mr-2" />
                   {isLoading
                     ? "Submitting..."
-                    : requiresApproval && selectedRole === EventRole.Participant
+                    : requiresApproval && joinsAsParticipant
                       ? "Request to Join"
                       : "Confirm"}
                 </Button>
               </div>
             )}
-            {isFull && selectedRole === EventRole.Participant && (
+            {isFull && joinsAsParticipant && (
               <p className="text-xs text-red-600 mt-2">
                 This event is full for participants.
               </p>

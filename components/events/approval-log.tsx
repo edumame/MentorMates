@@ -7,9 +7,15 @@ import { formatDistanceToNow } from "date-fns";
 
 interface ApprovalLogProps {
   eventId: string;
+  /**
+   * The event's saved approval status. The history is refetched when it
+   * changes, and it covers events submitted before submissions were logged
+   * (see the empty state below).
+   */
+  currentStatus?: ApprovalStatus | null;
 }
 
-export function ApprovalLog({ eventId }: ApprovalLogProps) {
+export function ApprovalLog({ eventId, currentStatus }: ApprovalLogProps) {
   const [logs, setLogs] = useState<EventApprovalLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +23,7 @@ export function ApprovalLog({ eventId }: ApprovalLogProps) {
   useEffect(() => {
     fetchLogs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId]);
+  }, [eventId, currentStatus]);
 
   const fetchLogs = async () => {
     try {
@@ -100,6 +106,23 @@ export function ApprovalLog({ eventId }: ApprovalLogProps) {
   }
 
   if (logs.length === 0) {
+    // Submissions made before they were logged have no entry and no recorded
+    // time (events has no submitted-at column), but the event is plainly
+    // submitted, so say that rather than "No approval history yet".
+    if (currentStatus === ApprovalStatus.Submitted) {
+      return (
+        <div className="py-6 px-3 bg-gray-50 rounded-lg border border-gray-200 text-center">
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${getStatusColor(ApprovalStatus.Submitted)}`}>
+            {getStatusIcon(ApprovalStatus.Submitted)}
+            {getStatusLabel(ApprovalStatus.Submitted)}
+          </span>
+          <p className="mt-2 text-gray-500 text-sm">
+            Submitted for approval. The submission time was not recorded.
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div className="text-center py-8 bg-gray-50 rounded-lg border border-gray-200">
         <History className="w-8 h-8 text-gray-400 mx-auto mb-2" />

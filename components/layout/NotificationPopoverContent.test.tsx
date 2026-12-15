@@ -93,6 +93,19 @@ describe("NotificationPopoverContent (M11)", () => {
     expect(await screen.findByText("Complete your profile")).toBeInTheDocument();
     expect(await screen.findByText("New feedback on Robo Garden")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
+    // L16: only the required field is asked for, never phone / LinkedIn.
+    expect(
+      screen.getByText("Add your school or company to help others connect with you.")
+    ).toBeInTheDocument();
+  });
+
+  it("does not remind when only the optional phone and LinkedIn are blank (L16)", async () => {
+    mockLoadCompletion.mockResolvedValue({ affiliation: "State U", phone_number: null, links: null });
+    render(<NotificationPopoverContent />);
+
+    expect(await screen.findByText("New feedback on Robo Garden")).toBeInTheDocument();
+    expect(screen.queryByText("Complete your profile")).not.toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
   });
 
   it("shows the empty state when there is nothing to report", async () => {

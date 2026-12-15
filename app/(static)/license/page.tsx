@@ -6,7 +6,7 @@ import { readLicenseText } from "@/lib/license";
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
-  title: `${OPEN_SOURCE.LICENSE_NAME} | MentorMates`,
+  title: OPEN_SOURCE.LICENSE_NAME,
   description: `MentorMates is open source under the ${OPEN_SOURCE.LICENSE_NAME}.`,
 };
 

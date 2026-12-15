@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseClient } from "@/app/utils/supabase/server";
 import OpenAI from "openai";
+import { getUserProjectIds } from "@/lib/projects/membership";
 
 const openai = process.env.OPENAI_API_KEY
   ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
@@ -65,6 +66,27 @@ export async function POST(
       { error: "Could not find project" },
       { status: 404 }
     );
+  }
+
+  // The lead and teammates cannot give feedback on their own project. Team
+  // emails are not readable by client roles, so membership comes from the
+  // caller-scoped my_project_ids function. A failed lookup is refused rather
+  // than treated as "not a member". Anonymous callers have no identity to check.
+  if (user) {
+    const membership = await getUserProjectIds(supabase, project.event_id);
+    if (membership.ids === null) {
+      console.error("Feedback team membership check failed:", membership.error);
+      return NextResponse.json(
+        { error: "Feedback submission failed" },
+        { status: 500 }
+      );
+    }
+    if (membership.ids.includes(project.id)) {
+      return NextResponse.json(
+        { error: "You cannot give feedback on your own project" },
+        { status: 403 }
+      );
+    }
   }
 
   // Try moderation if OpenAI is configured, but don't fail if it's not

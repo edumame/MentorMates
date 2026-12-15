@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { HOME_LOGO_LINK_LABEL } from "@/lib/constants/branding";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,7 @@ export function Navbar() {
           {/* Desktop shows at lg+ to avoid wrapping on tablets/smaller laptops */}
           <div className="hidden lg:flex items-center gap-8">
             {!hideLogoOnAuthPages && (
-              <Link href="/" className="flex items-center gap-2">
+              <Link href="/" aria-label={HOME_LOGO_LINK_LABEL} className="flex items-center gap-2">
                 <Image
                   src="/mentormate.png"
                   alt="Mentor Mate Logo"
@@ -187,7 +188,7 @@ export function Navbar() {
 
           {/* Logo for <lg screens */}
           {!hideLogoOnAuthPages && (
-            <Link href="/" className="flex lg:hidden items-center gap-2">
+            <Link href="/" aria-label={HOME_LOGO_LINK_LABEL} className="flex lg:hidden items-center gap-2">
               <Image
                 src="/mentormate.png"
                 alt="Mentor Mate Logo"
@@ -224,11 +225,9 @@ export function Navbar() {
                 >
                   Log in
                 </Button>
-                <Link href="/events/submit">
-                  <Button className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-sm xl:px-4 xl:py-3 xl:rounded-xl xl:text-base whitespace-nowrap">
-                    Submit event
-                  </Button>
-                </Link>
+                <Button asChild className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-sm xl:px-4 xl:py-3 xl:rounded-xl xl:text-base whitespace-nowrap">
+                  <Link href="/events/submit">Submit event</Link>
+                </Button>
               </>
             )}
           </div>
@@ -405,11 +404,9 @@ export function Navbar() {
                   >
                     Log in
                   </Button>
-                  <Link href="/events/submit" className="block">
-                    <Button className="w-full bg-blue-500 hover:bg-blue-600 text-white py-4 rounded-lg text-base font-medium">
-                      Submit event
-                    </Button>
-                  </Link>
+                  <Button asChild className="w-full bg-blue-500 hover:bg-blue-600 text-white py-4 rounded-lg text-base font-medium">
+                    <Link href="/events/submit">Submit event</Link>
+                  </Button>
                 </div>
               )}
             </div>

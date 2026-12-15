@@ -78,6 +78,7 @@ export function RulesEditor({ event, update }: RulesEditorProps) {
               onChange={(e) =>
                 updateSection(sectionIndex, { title: e.target.value })
               }
+              aria-label={`Rule section ${sectionIndex + 1} title`}
               placeholder="Section title (e.g., Eligibility)"
               className="text-lg font-semibold text-gray-900 bg-transparent border-none outline-none placeholder:text-gray-300 flex-1"
             />
@@ -100,6 +101,7 @@ export function RulesEditor({ event, update }: RulesEditorProps) {
                   onChange={(e) =>
                     updateItem(sectionIndex, itemIndex, e.target.value)
                   }
+                  aria-label={`Section ${sectionIndex + 1}, rule ${itemIndex + 1}`}
                   placeholder="Rule text..."
                   rows={2}
                   className="flex-1 resize-y rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"

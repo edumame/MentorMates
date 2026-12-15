@@ -18,8 +18,16 @@ jest.mock("@/lib/hooks/use-toast", () => ({
 }));
 
 jest.mock("@/components/events/approval-log", () => ({
-  ApprovalLog: ({ eventId }: { eventId: string }) => (
-    <div>Approval log {eventId}</div>
+  ApprovalLog: ({
+    eventId,
+    currentStatus,
+  }: {
+    eventId: string;
+    currentStatus?: string | null;
+  }) => (
+    <div data-testid="approval-log" data-status={currentStatus ?? ""}>
+      Approval log {eventId}
+    </div>
   ),
 }));
 
@@ -59,27 +67,59 @@ jest.mock("@/components/ui/textarea", () => ({
   ),
 }));
 
-jest.mock("@/components/ui/select", () => ({
-  Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectContent: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  SelectItem: ({
-    children,
-    value,
-  }: {
-    children: React.ReactNode;
-    value: string;
-  }) => <div data-value={value}>{children}</div>,
-  SelectTrigger: ({
-    children,
-    className,
-  }: {
-    children: React.ReactNode;
-    className?: string;
-  }) => <button className={className}>{children}</button>,
-  SelectValue: () => null,
-}));
+// Radix Select does not open in jsdom; this stand-in shows the selected value
+// on the trigger and lets a test pick an option by clicking it.
+jest.mock("@/components/ui/select", () => {
+  const React = jest.requireActual("react") as typeof import("react");
+  const SelectContext = React.createContext<{
+    value?: string;
+    onValueChange?: (value: string) => void;
+  }>({});
+  return {
+    Select: ({
+      children,
+      value,
+      onValueChange,
+    }: {
+      children: React.ReactNode;
+      value?: string;
+      onValueChange?: (value: string) => void;
+    }) => (
+      <SelectContext.Provider value={{ value, onValueChange }}>
+        <div>{children}</div>
+      </SelectContext.Provider>
+    ),
+    SelectContent: ({ children }: { children: React.ReactNode }) => (
+      <div>{children}</div>
+    ),
+    SelectItem: ({
+      children,
+      value,
+    }: {
+      children: React.ReactNode;
+      value: string;
+    }) => {
+      const { onValueChange } = React.useContext(SelectContext);
+      return (
+        <div
+          role="option"
+          aria-selected={false}
+          data-value={value}
+          onClick={() => onValueChange?.(value)}
+        >
+          {children}
+        </div>
+      );
+    },
+    SelectTrigger: ({ className }: { className?: string }) => {
+      const { value } = React.useContext(SelectContext);
+      return (
+        <button className={className} data-testid="select-trigger" data-value={value} />
+      );
+    },
+    SelectValue: () => null,
+  };
+});
 
 const from = jest.fn();
 
@@ -293,6 +333,142 @@ describe("AdminPage", () => {
         screen.getByRole("button", { name: "Apply Rejection" })
       ).toBeDisabled();
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  // L15: the select used to keep reading "Submitted" while the reason for a
+  // rejection was being typed underneath it.
+  describe.each([
+    ["Featured tab", "Featured"],
+    ["Approval tab", "Approval Queue"],
+  ])("choosing Rejected for a submitted event on the %s", (_label, tabName) => {
+    const originalFetch = global.fetch;
+    let fetchMock: jest.Mock;
+
+    const approvalSelect = () =>
+      screen
+        .getAllByTestId("select-trigger")
+        .find((trigger) =>
+          ["not_submitted", "submitted", "approved", "rejected"].includes(
+            trigger.getAttribute("data-value") ?? ""
+          )
+        ) as HTMLElement;
+    const pick = (status: string) =>
+      fireEvent.click(
+        screen
+          .getAllByRole("option")
+          .find((option) => option.getAttribute("data-value") === status) as HTMLElement
+      );
+
+    const openSubmittedEvent = async () => {
+      eventOverrides = { approval_status: "submitted" };
+      render(<AdminPage />);
+      await waitFor(() =>
+        expect(screen.getByText("Event Management Dashboard")).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(tabName) }));
+      fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    };
+
+    beforeEach(() => {
+      fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+      global.fetch = fetchMock;
+    });
+
+    afterEach(() => {
+      global.fetch = originalFetch;
+    });
+
+    it("shows Rejected in the select while the reason is typed, without saving", async () => {
+      const user = userEvent.setup();
+      await openSubmittedEvent();
+      expect(approvalSelect()).toHaveAttribute("data-value", "submitted");
+
+      pick("rejected");
+
+      expect(approvalSelect()).toHaveAttribute("data-value", "rejected");
+      await user.type(
+        screen.getByPlaceholderText("Enter the reason for rejection..."),
+        "Not a hackathon"
+      );
+      expect(approvalSelect()).toHaveAttribute("data-value", "rejected");
+      expect(fetchMock).not.toHaveBeenCalled();
+      // The history only ever reflects the saved status.
+      expect(screen.getByTestId("approval-log")).toHaveAttribute("data-status", "submitted");
+    });
+
+    it("saves the rejection once applied and keeps showing Rejected", async () => {
+      const user = userEvent.setup();
+      await openSubmittedEvent();
+      pick("rejected");
+      await user.type(
+        screen.getByPlaceholderText("Enter the reason for rejection..."),
+        "Not a hackathon"
+      );
+
+      await user.click(screen.getByRole("button", { name: "Apply Rejection" }));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        approval_status: "rejected",
+        rejection_reason: "Not a hackathon",
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId("approval-log")).toHaveAttribute("data-status", "rejected")
+      );
+      expect(approvalSelect()).toHaveAttribute("data-value", "rejected");
+    });
+
+    it("keeps the pending choice when saving the rejection fails", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "Nope" }) });
+      const user = userEvent.setup();
+      await openSubmittedEvent();
+      pick("rejected");
+      await user.type(
+        screen.getByPlaceholderText("Enter the reason for rejection..."),
+        "Not a hackathon"
+      );
+
+      await user.click(screen.getByRole("button", { name: "Apply Rejection" }));
+
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({ description: "Nope", variant: "destructive" })
+        )
+      );
+      expect(approvalSelect()).toHaveAttribute("data-value", "rejected");
+      expect(screen.getByTestId("approval-log")).toHaveAttribute("data-status", "submitted");
+      (console.error as jest.Mock).mockRestore();
+    });
+
+    it("cancels the pending rejection, saving nothing, when the saved status is picked again", async () => {
+      await openSubmittedEvent();
+      pick("rejected");
+      expect(approvalSelect()).toHaveAttribute("data-value", "rejected");
+
+      pick("submitted");
+
+      expect(approvalSelect()).toHaveAttribute("data-value", "submitted");
+      expect(
+        screen.queryByPlaceholderText("Enter the reason for rejection...")
+      ).not.toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("saves a different status picked instead of the pending rejection", async () => {
+      await openSubmittedEvent();
+      pick("rejected");
+
+      pick("approved");
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        approval_status: "approved",
+      });
+      await waitFor(() =>
+        expect(approvalSelect()).toHaveAttribute("data-value", "approved")
+      );
     });
   });
 

@@ -163,7 +163,6 @@ export default async function EventOverviewPage({ params }: PageProps) {
           userRole={userRole}
           judges={judges}
           userProjects={userProjects}
-          eventSlug={typedEvent.slug}
           submissionDeadline={typedEvent.submission_time_cutoff}
         />
       </div>

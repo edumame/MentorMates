@@ -1,5 +1,7 @@
 // User-facing copy for login/sign-up failures (PUB-016).
 
+import { MIN_PASSWORD_LENGTH } from "@/features/user/authentication/password-policy";
+
 type AuthErrorLike = { code?: string | null; message?: string | null; status?: number | null } | null | undefined;
 
 export const GENERIC_SIGN_UP_ERROR = "We couldn't create your account. Please try again.";
@@ -11,11 +13,11 @@ export function getSignUpErrorMessage(error: AuthErrorLike): string {
   if (code === "user_already_exists" || code === "email_exists" || message.includes("already registered")) {
     return "An account with this email already exists. Sign in instead.";
   }
-  if (code.startsWith("over_") || error?.status === 429 || message.includes("rate limit")) {
+  if (isRateLimitError(error)) {
     return "Too many attempts. Please wait a minute and try again.";
   }
   if (code === "weak_password" || message.includes("password should")) {
-    return "Choose a stronger password (at least 6 characters, mixing letters and numbers).";
+    return `Choose a stronger password (at least ${MIN_PASSWORD_LENGTH} characters, mixing letters and numbers).`;
   }
   if (code === "email_address_invalid" || message.includes("invalid email")) {
     return "Please enter a valid email address.";
@@ -32,6 +34,19 @@ export function getPasswordResetErrorMessage(error: AuthErrorLike): string {
     return "Too many reset requests. Please wait a minute and try again.";
   }
   return "We couldn't send reset instructions. Please check the email address and try again.";
+}
+
+export function isRateLimitError(error: AuthErrorLike): boolean {
+  const code = error?.code ?? "";
+  const message = (error?.message ?? "").toLowerCase();
+  return code.startsWith("over_") || error?.status === 429 || message.includes("rate limit");
+}
+
+export function getResendConfirmationErrorMessage(error: AuthErrorLike): string {
+  if (isRateLimitError(error)) {
+    return "Too many requests. Please wait a minute before asking for another email.";
+  }
+  return "We couldn't resend the confirmation email. Please try again.";
 }
 
 /** Outage copy for end users; setup hints only in development. */

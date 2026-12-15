@@ -1,7 +1,14 @@
 import {
+  WIZARD_DETAILS_FIELD_ORDER,
+  WIZARD_DETAILS_REQUIRED_FIELDS,
+  firstInvalidWizardDetailsField,
+  getWizardDetailsFieldErrors,
   isEventDateInPast,
   parseParticipantCapacity,
   validateWizardDetails,
+  wizardDetailsErrorId,
+  wizardDetailsFieldId,
+  type WizardDetailsInput,
 } from "./wizard-details-validation";
 
 const valid = {
@@ -87,5 +94,115 @@ describe("parseParticipantCapacity", () => {
     for (const raw of ["", "   ", "0", "-5", "abc"]) {
       expect(parseParticipantCapacity(raw)).toBeNull();
     }
+  });
+});
+
+describe("getWizardDetailsFieldErrors", () => {
+  it("returns no errors for a complete Details step", () => {
+    expect(getWizardDetailsFieldErrors(valid)).toEqual({});
+  });
+
+  it("reports every missing required field at once", () => {
+    expect(getWizardDetailsFieldErrors({ ...valid, event_name: "  ", event_date: "", location: " " })).toEqual({
+      event_name: "Enter the event name.",
+      event_date: "Choose the event date.",
+      location: "Enter the event location.",
+    });
+  });
+
+  it("reports problems on different fields together, unlike the one-at-a-time summary", () => {
+    const event = {
+      ...valid,
+      location: "",
+      event_date: "not-a-date",
+      slug: "Bad Slug!",
+      submission_time_start: "2027-02-10T10:00",
+      submission_time_cutoff: "2027-02-01T10:00",
+    };
+    expect(getWizardDetailsFieldErrors(event)).toEqual({
+      location: "Enter the event location.",
+      event_date: "The event date is not a valid date.",
+      slug: "URL slug can only use lowercase letters, numbers and single hyphens.",
+      submission_time_cutoff: "Submissions must close after they open.",
+    });
+    expect(validateWizardDetails(event)?.message).toBe("Add the event location to continue.");
+  });
+
+  it("flags an over-long name on the name field", () => {
+    expect(getWizardDetailsFieldErrors({ ...valid, event_name: "x".repeat(500) })).toEqual({
+      event_name: expect.stringMatching(/^Event names can be at most \d+ characters\.$/),
+    });
+  });
+
+  it("validates the slug after normalising it and leaves a blank slug alone", () => {
+    expect(getWizardDetailsFieldErrors({ ...valid, slug: "Audit-Hack" })).toHaveProperty("slug");
+    expect(getWizardDetailsFieldErrors({ ...valid, slug: "Audit-Hack" }, (slug) => slug.toLowerCase())).toEqual({});
+    expect(getWizardDetailsFieldErrors({ ...valid, slug: "" })).toEqual({});
+  });
+
+  it("puts a submission-window error on the field that causes it", () => {
+    expect(
+      getWizardDetailsFieldErrors({ ...valid, submission_time_start: "garbage", submission_time_cutoff: "2027-02-01T10:00" }),
+    ).toEqual({ submission_time_start: "Submission opening time is invalid." });
+    expect(
+      getWizardDetailsFieldErrors({ ...valid, submission_time_start: "2027-02-01T10:00", submission_time_cutoff: "garbage" }),
+    ).toEqual({ submission_time_cutoff: "Submission closing time is invalid." });
+    // Both wrong: the opening time is reported first, as in the summary.
+    expect(
+      getWizardDetailsFieldErrors({ ...valid, submission_time_start: "garbage", submission_time_cutoff: "garbage" }),
+    ).toEqual({ submission_time_start: "Submission opening time is invalid." });
+  });
+
+  it("accepts a window with only one end, or none", () => {
+    expect(getWizardDetailsFieldErrors({ ...valid, submission_time_start: "2027-02-01T10:00" })).toEqual({});
+    expect(getWizardDetailsFieldErrors({ ...valid, submission_time_cutoff: "2027-02-01T10:00" })).toEqual({});
+    expect(getWizardDetailsFieldErrors({ ...valid, submission_time_start: null, submission_time_cutoff: undefined })).toEqual({});
+  });
+
+  // The summary toast and the inline errors must never disagree about
+  // whether the step is valid.
+  it.each<[string, Partial<WizardDetailsInput>]>([
+    ["valid", {}],
+    ["missing name", { event_name: "" }],
+    ["missing date", { event_date: "" }],
+    ["missing location", { location: "" }],
+    ["bad date", { event_date: "2027-13-45" }],
+    ["long name", { event_name: "x".repeat(500) }],
+    ["bad slug", { slug: "--" }],
+    ["bad window", { submission_time_start: "2027-02-10T10:00", submission_time_cutoff: "2027-02-10T10:00" }],
+  ])("agrees with validateWizardDetails: %s", (_label, overrides) => {
+    const event = { ...valid, ...overrides };
+    const hasFieldErrors = Object.keys(getWizardDetailsFieldErrors(event)).length > 0;
+    expect(hasFieldErrors).toBe(validateWizardDetails(event) !== null);
+  });
+});
+
+describe("firstInvalidWizardDetailsField", () => {
+  it("is null when nothing is invalid", () => {
+    expect(firstInvalidWizardDetailsField({})).toBeNull();
+  });
+
+  it("follows the order of the fields on the page, not the order errors were found", () => {
+    expect(firstInvalidWizardDetailsField({ location: "x", event_date: "x" })).toBe("event_date");
+    expect(firstInvalidWizardDetailsField({ location: "x", slug: "x", submission_time_cutoff: "x" })).toBe("slug");
+    expect(firstInvalidWizardDetailsField({ location: "x", event_name: "x" })).toBe("event_name");
+    expect(firstInvalidWizardDetailsField({ location: "x" })).toBe("location");
+  });
+
+  it("knows every validated field", () => {
+    expect([...WIZARD_DETAILS_FIELD_ORDER].sort()).toEqual(Object.keys(valid).sort());
+  });
+});
+
+describe("wizard details field metadata", () => {
+  it("marks name, date and location as required", () => {
+    expect([...WIZARD_DETAILS_REQUIRED_FIELDS].sort()).toEqual(["event_date", "event_name", "location"]);
+  });
+
+  it("derives stable, distinct DOM ids", () => {
+    expect(wizardDetailsFieldId("event_name")).toBe("wizard-details-event-name");
+    expect(wizardDetailsErrorId("submission_time_cutoff")).toBe("wizard-details-submission-time-cutoff-error");
+    const ids = WIZARD_DETAILS_FIELD_ORDER.flatMap((field) => [wizardDetailsFieldId(field), wizardDetailsErrorId(field)]);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

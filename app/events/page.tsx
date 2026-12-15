@@ -10,7 +10,7 @@ import { EVENT_CARD_COLUMNS, withListSummary } from "@/lib/events/event-card-col
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Events | MentorMates",
+  title: "Events",
   description: "Browse upcoming hackathons and events on MentorMates.",
 };
 

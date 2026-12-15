@@ -26,7 +26,7 @@ import { ProjectPrivacySelect } from "@/features/projects/components/forms/compo
 import { ProjectSubmissionSchemaSection } from "@/features/projects/components/forms/components/ProjectSubmissionSchemaSection";
 import { useProjectDraftCreation } from "./hooks/useProjectDraftCreation";
 import { useProjectSubmissionAutosave } from "@/features/projects/components/forms/hooks/useProjectSubmissionAutosave";
-import { getProjectVisibilityDescription } from "@/features/projects/components/forms/utils/projectPrivacy";
+import { getProjectPublishedToast } from "@/features/projects/components/forms/utils/projectPrivacy";
 import {
   buildEffectiveSubmissionFields,
   buildSubmissionFormValues,
@@ -759,10 +759,7 @@ export function NewProjectSubmissionFormSinglePage({
         });
       }
 
-      toast({
-        title: "Project Successfully Shared!",
-        description: getProjectVisibilityDescription(isPrivate),
-      });
+      toast(getProjectPublishedToast({ isPrivate, hasEvent: Boolean(eventId) }));
       onProjectSubmitted?.();
       router.push(`/projects/${data.data?.id || data.id}`);
     } catch (error) {
@@ -834,10 +831,9 @@ export function NewProjectSubmissionFormSinglePage({
         throw new Error(intakeError.error || "Failed to submit intake form");
       }
 
-      toast({
-        title: "Project Successfully Shared!",
-        description: `${getProjectVisibilityDescription(isPrivate)} Your intake form was submitted too.`,
-      });
+      toast(
+        getProjectPublishedToast({ isPrivate, hasEvent: Boolean(eventId), intakeFormSubmitted: true })
+      );
       onProjectSubmitted?.();
       setShowIntakeDialog(false);
       setPendingPublishPayload(null);

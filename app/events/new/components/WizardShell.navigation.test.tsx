@@ -71,4 +71,30 @@ describe("WizardShell step navigation", () => {
 
     expect(screen.getByText("step content 2")).toBeInTheDocument();
   });
+
+  // L8: saving from a later step with invalid Details brings the organizer
+  // back to the step that has the errors.
+  it("returns to Details when asked to, and labels the import field", () => {
+    const shell = (returnToDetails: boolean) => (
+      <WizardShell event={{} as WizardEventData} setEvent={jest.fn()} returnToDetails={returnToDetails}>
+        {(step) => <div>step content {step + 1}</div>}
+      </WizardShell>
+    );
+    const { rerender } = render(shell(false));
+    next();
+    next();
+    expect(screen.getByText("step content 3")).toBeInTheDocument();
+
+    rerender(shell(true));
+    expect(screen.getByText("step content 1")).toBeInTheDocument();
+
+    // Once the request is cleared the organizer can move on again.
+    rerender(shell(false));
+    next();
+    expect(screen.getByText("step content 2")).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", { name: "Hackathon URL to import details from" }),
+    ).toBeInTheDocument();
+  });
 });

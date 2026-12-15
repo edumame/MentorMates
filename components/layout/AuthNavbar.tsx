@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { HOME_LOGO_LINK_LABEL } from "@/lib/constants/branding";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
@@ -42,7 +43,7 @@ export function AuthNavbar() {
     <>
       <nav className="fixed inset-x-0 z-50 bg-[#fbfcfe] top-[var(--banner-h,0px)]">
         <div className="flex items-center justify-between p-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" aria-label={HOME_LOGO_LINK_LABEL} className="flex items-center gap-2">
             <Image
               src="/mentormate.png"
               alt="Logo"

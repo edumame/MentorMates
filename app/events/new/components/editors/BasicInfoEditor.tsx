@@ -1,6 +1,14 @@
 "use client";
 
-import { isEventDateInPast, parseParticipantCapacity } from "@/lib/events/wizard-details-validation";
+import {
+  WIZARD_DETAILS_REQUIRED_FIELDS,
+  isEventDateInPast,
+  parseParticipantCapacity,
+  wizardDetailsErrorId,
+  wizardDetailsFieldId,
+  type WizardDetailsField,
+  type WizardDetailsFieldErrors,
+} from "@/lib/events/wizard-details-validation";
 import { useEffect, useState } from "react";
 import {
   MapPin,
@@ -16,15 +24,72 @@ import { CoverImageInput } from "./CoverImageInput";
 
 const PRESET_EVENT_TYPES = ["Hackathon", "Workshop", "Conference"] as const;
 
+// Ids for the inputs that have no validation of their own, so every <label>
+// on this section is tied to its control.
+const FIELD_IDS = {
+  blurb: "wizard-details-blurb",
+  externalUrl: "wizard-details-external-url",
+  externalRedirect: "wizard-details-external-redirect",
+  participantCap: "wizard-details-participant-cap",
+  customEventType: "wizard-details-custom-event-type",
+} as const;
+
+const NO_ERRORS: WizardDetailsFieldErrors = {};
+
 interface BasicInfoEditorProps {
   event: WizardEventData;
   update: (fields: Partial<WizardEventData>) => void;
+  /** Inline errors to show, keyed by field. Omitted until the step is checked. */
+  errors?: WizardDetailsFieldErrors;
 }
 
-export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
+/** Visible marker for a required field; aria-required carries it to screen readers. */
+function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="text-red-600">
+      {" "}*
+    </span>
+  );
+}
+
+function FieldError({ field, errors }: { field: WizardDetailsField; errors: WizardDetailsFieldErrors }) {
+  const message = errors[field];
+  if (!message) return null;
+  return (
+    <p id={wizardDetailsErrorId(field)} className="text-xs font-medium text-red-600">
+      {message}
+    </p>
+  );
+}
+
+/**
+ * id + ARIA state for a validated input. `describedBy` lists hint/warning ids
+ * that are on the page right now; the field's error is added when it has one.
+ */
+function validatedInputProps(
+  field: WizardDetailsField,
+  errors: WizardDetailsFieldErrors,
+  describedBy: Array<string | false | null | undefined> = [],
+) {
+  const hasError = Boolean(errors[field]);
+  const descriptions = [hasError && wizardDetailsErrorId(field), ...describedBy].filter(Boolean);
+  return {
+    id: wizardDetailsFieldId(field),
+    "aria-invalid": hasError ? (true as const) : undefined,
+    "aria-required": WIZARD_DETAILS_REQUIRED_FIELDS.has(field) ? (true as const) : undefined,
+    "aria-describedby": descriptions.length > 0 ? descriptions.join(" ") : undefined,
+  };
+}
+
+// Red border for an input marked aria-invalid (wins over the resting and focus borders).
+const INVALID_INPUT_CLASS =
+  "aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:border-red-500 aria-[invalid=true]:focus:ring-red-500";
+
+export function BasicInfoEditor({ event, update, errors = NO_ERRORS }: BasicInfoEditorProps) {
   const [customEventType, setCustomEventType] = useState("");
   const timeZone = useBrowserTimeZone();
   const [baseUrl, setBaseUrl] = useState(process.env.NEXT_PUBLIC_BASE_URL || "");
+  const dateIsInPast = isEventDateInPast(event.event_date);
 
   useEffect(() => {
     if (!baseUrl && typeof window !== "undefined") {
@@ -36,8 +101,19 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
     <>
       {/* Event Name + Blurb */}
       <div className="rounded-xl border border-gray-200 bg-white p-6 space-y-4">
+        <p className="text-xs text-gray-500">
+          <span aria-hidden="true" className="text-red-600">*</span> Required
+        </p>
+        <label
+          htmlFor={wizardDetailsFieldId("event_name")}
+          className="text-sm font-medium text-gray-700"
+        >
+          Event title
+          <RequiredMark />
+        </label>
         <input
           type="text"
+          {...validatedInputProps("event_name", errors, ["wizard-details-event-name-count"])}
           value={event.event_name}
           onChange={(e) => {
             const name = e.target.value;
@@ -47,51 +123,58 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
             });
           }}
           placeholder="Event Title"
-          aria-label="Event title"
           maxLength={EVENT_NAME_MAX_LENGTH}
-          className="w-full border-none bg-transparent text-3xl font-semibold tracking-tight text-gray-900 outline-none placeholder:text-gray-300"
+          className="w-full border-0 border-b-2 border-transparent bg-transparent text-3xl font-semibold tracking-tight text-gray-900 outline-none placeholder:text-gray-300 aria-[invalid=true]:border-red-500"
         />
-        <p className="text-right text-xs text-gray-400" aria-live="polite">
+        <FieldError field="event_name" errors={errors} />
+        <p id="wizard-details-event-name-count" className="text-right text-xs text-gray-400" aria-live="polite">
           {event.event_name.length}/{EVENT_NAME_MAX_LENGTH}
         </p>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-gray-700">Blurb</label>
+          <label htmlFor={FIELD_IDS.blurb} className="text-sm font-medium text-gray-700">Blurb</label>
           <input
             type="text"
+            id={FIELD_IDS.blurb}
+            aria-describedby={`${FIELD_IDS.blurb}-hint`}
             value={event.event_blurb}
             onChange={(e) => update({ event_blurb: e.target.value })}
             placeholder="Short description shown in the preview card"
             className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
           />
-          <p className="text-xs text-gray-400">
+          <p id={`${FIELD_IDS.blurb}-hint`} className="text-xs text-gray-400">
             A short tagline that appears in the event card and header.
           </p>
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-gray-700">
+          <label htmlFor={FIELD_IDS.externalUrl} className="text-sm font-medium text-gray-700">
             External link <span className="text-gray-400">(optional)</span>
           </label>
           <input
             type="url"
+            id={FIELD_IDS.externalUrl}
+            aria-describedby={`${FIELD_IDS.externalUrl}-hint`}
             value={event.external_url}
             onChange={(e) => update({ external_url: e.target.value })}
             placeholder="https://example.com/your-event"
             className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
           />
-          <p className="text-xs text-gray-400">
+          <p id={`${FIELD_IDS.externalUrl}-hint`} className="text-xs text-gray-400">
             Leave blank for a normal event.
           </p>
           <div className="flex items-center justify-between gap-4 rounded-xl border border-gray-200 bg-gray-50 px-3 py-3">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-800">
+              <p id={`${FIELD_IDS.externalRedirect}-label`} className="text-sm font-medium text-gray-800">
                 Redirect visitors to external link
               </p>
-              <p className="text-xs text-gray-500">
+              <p id={`${FIELD_IDS.externalRedirect}-hint`} className="text-xs text-gray-500">
                 Turn off to keep the MentorMates event page open while storing
                 the external URL.
               </p>
             </div>
             <Switch
+              id={FIELD_IDS.externalRedirect}
+              aria-labelledby={`${FIELD_IDS.externalRedirect}-label`}
+              aria-describedby={`${FIELD_IDS.externalRedirect}-hint`}
               checked={event.external_redirect_enabled === true}
               disabled={!event.external_url.trim()}
               onCheckedChange={(checked) =>
@@ -111,85 +194,129 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
         <div className="space-y-5">
           {/* Slug */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-gray-700">
+            <label
+              htmlFor={wizardDetailsFieldId("slug")}
+              className="text-sm font-medium text-gray-700"
+            >
               URL Slug
             </label>
             <input
               type="text"
+              {...validatedInputProps("slug", errors, ["wizard-details-slug-hint"])}
               value={event.slug}
               onChange={(e) =>
                 update({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })
               }
               placeholder="auto-generated-from-name"
-              className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
+              className={`h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF] ${INVALID_INPUT_CLASS}`}
             />
-            <p className="text-xs text-gray-400">
+            <FieldError field="slug" errors={errors} />
+            <p id="wizard-details-slug-hint" className="text-xs text-gray-400">
               {baseUrl}/events/{event.slug || "your-event-slug"}
             </p>
           </div>
 
           {/* Date */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-gray-700">Date</label>
+            <label
+              htmlFor={wizardDetailsFieldId("event_date")}
+              className="text-sm font-medium text-gray-700"
+            >
+              Date
+              <RequiredMark />
+            </label>
             <div className="relative">
               <Calendar className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-gray-400" />
               <input
                 type="date"
+                {...validatedInputProps("event_date", errors, [
+                  dateIsInPast && "wizard-details-event-date-past",
+                ])}
                 value={event.event_date}
                 onChange={(e) => update({ event_date: e.target.value })}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
+                className={`h-11 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF] ${INVALID_INPUT_CLASS}`}
               />
             </div>
-            {isEventDateInPast(event.event_date) && (
-              <p role="status" className="text-xs text-amber-700">
+            <FieldError field="event_date" errors={errors} />
+            {dateIsInPast && (
+              <p id="wizard-details-event-date-past" role="status" className="text-xs text-amber-700">
                 This date is in the past. You can still save it if the event already happened.
               </p>
             )}
           </div>
 
           {/* Submission Window */}
-          <div className="space-y-3">
-            <label className="text-sm font-medium text-gray-700">
-              Submission Window
-            </label>
-            <p className="text-xs text-gray-500">
+          <div
+            role="group"
+            aria-labelledby="wizard-details-submission-window-label"
+            className="space-y-3"
+          >
+            <p
+              id="wizard-details-submission-window-label"
+              className="text-sm font-medium text-gray-700"
+            >
+              Submission Window <span className="font-normal text-gray-400">(optional)</span>
+            </p>
+            <p id="wizard-details-submission-window-hint" className="text-xs text-gray-500">
               Times are in your time zone{timeZone ? ` (${timeZone})` : ""}.
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs text-gray-500">Opens</label>
+                <label
+                  htmlFor={wizardDetailsFieldId("submission_time_start")}
+                  className="text-xs text-gray-500"
+                >
+                  Opens
+                </label>
                 <input
                   type="datetime-local"
+                  {...validatedInputProps("submission_time_start", errors, [
+                    "wizard-details-submission-window-hint",
+                  ])}
                   value={event.submission_time_start}
                   onChange={(e) =>
                     update({ submission_time_start: e.target.value })
                   }
-                  className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
+                  className={`h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF] ${INVALID_INPUT_CLASS}`}
                 />
+                <FieldError field="submission_time_start" errors={errors} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-gray-500">Closes</label>
+                <label
+                  htmlFor={wizardDetailsFieldId("submission_time_cutoff")}
+                  className="text-xs text-gray-500"
+                >
+                  Closes
+                </label>
                 <input
                   type="datetime-local"
+                  {...validatedInputProps("submission_time_cutoff", errors, [
+                    "wizard-details-submission-window-hint",
+                  ])}
                   value={event.submission_time_cutoff}
                   onChange={(e) =>
                     update({ submission_time_cutoff: e.target.value })
                   }
-                  className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
+                  className={`h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF] ${INVALID_INPUT_CLASS}`}
                 />
+                <FieldError field="submission_time_cutoff" errors={errors} />
               </div>
             </div>
           </div>
 
           {/* Participant Cap */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-gray-700">
+            <label
+              htmlFor={FIELD_IDS.participantCap}
+              className="text-sm font-medium text-gray-700"
+            >
               Participant Cap
             </label>
             <div className="relative">
               <Users className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-gray-400" />
               <input
                 type="number"
+                id={FIELD_IDS.participantCap}
                 min={1}
                 step={1}
                 value={
@@ -211,12 +338,17 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
 
           {/* Location */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">
+            <label
+              htmlFor={wizardDetailsFieldId("location")}
+              className="text-sm font-medium text-gray-700"
+            >
               Location
+              <RequiredMark />
             </label>
-            <div className="flex gap-2">
+            <div role="group" aria-label="Location type" className="flex gap-2">
               <button
                 type="button"
+                aria-pressed={event.location_type === "in-person"}
                 onClick={() => {
                   if (
                     !event.location ||
@@ -238,6 +370,7 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
               </button>
               <button
                 type="button"
+                aria-pressed={event.location_type === "virtual"}
                 onClick={() =>
                   update({ location_type: "virtual", location: "Online" })
                 }
@@ -255,6 +388,7 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
               <MapPin className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
+                {...validatedInputProps("location", errors)}
                 value={event.location}
                 onChange={(e) => update({ location: e.target.value })}
                 placeholder={
@@ -262,9 +396,10 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
                     ? "Enter venue address"
                     : "Online"
                 }
-                className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"
+                className={`h-11 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF] ${INVALID_INPUT_CLASS}`}
               />
             </div>
+            <FieldError field="location" errors={errors} />
           </div>
 
           {/* Cover Image */}
@@ -272,7 +407,10 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
 
           {/* Event Type (tags) */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-gray-700">
+            <label
+              htmlFor={FIELD_IDS.customEventType}
+              className="text-sm font-medium text-gray-700"
+            >
               Event Type
             </label>
             {/* Selected tags */}
@@ -292,6 +430,7 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
                         ),
                       })
                     }
+                    aria-label={`Remove ${type}`}
                     className="ml-1 text-blue-400 hover:text-blue-600"
                   >
                     &times;
@@ -322,6 +461,7 @@ export function BasicInfoEditor({ event, update }: BasicInfoEditorProps) {
             <div className="flex gap-2">
               <input
                 type="text"
+                id={FIELD_IDS.customEventType}
                 value={customEventType}
                 onChange={(e) => setCustomEventType(e.target.value)}
                 onKeyDown={(e) => {

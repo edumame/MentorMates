@@ -28,7 +28,7 @@ export async function generateMetadata({
     const post = blogContent.find((item) => item.slug === decodeURIComponent(slug));
 
     return post
-        ? { title: `${post.title} | MentorMates`, description: post.excerpt }
+        ? { title: post.title, description: post.excerpt }
         : {};
 }
 

@@ -22,8 +22,6 @@ interface UserProject {
 
 interface UserProjectSectionProps {
   projects: UserProject[];
-  eventId: string;
-  eventSlug?: string | null;
   submissionDeadline?: string | null;
 }
 
@@ -67,34 +65,28 @@ function getDeadlineStatus(deadline: string | null | undefined): {
 
 export function UserProjectSection({
   projects,
-  eventId,
-  eventSlug,
   submissionDeadline,
 }: UserProjectSectionProps) {
-  const eventPath = eventSlug || eventId;
   const deadline = getDeadlineStatus(submissionDeadline);
 
-  // No project yet — show empty state with CTA
+  // No project yet: an informational note only. The event header's
+  // "Submit Project" button is the single action for starting a submission
+  // (L5), so this card must not add a second button for the same form.
   if (projects.length === 0) {
     return (
       <Card className="border-dashed border-2 border-blue-200 bg-blue-50/50 mb-6">
-        <CardContent className="px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100">
-              <FolderPlus className="h-5 w-5 text-blue-600" />
-            </div>
-            <div>
-              <p className="font-medium text-slate-900">
-                You haven&apos;t created a project yet
-              </p>
-              <p className="text-sm text-slate-600">
-                Submit your project to this event to participate
-              </p>
-            </div>
+        <CardContent className="px-6 py-5 flex items-start sm:items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100">
+            <FolderPlus className="h-5 w-5 text-blue-600" />
           </div>
-          <Link href={`/projects/submit?eventId=${eventPath}`} className="sm:self-center">
-            <Button className="w-full sm:w-auto">Submit Project</Button>
-          </Link>
+          <div>
+            <p className="font-medium text-slate-900">
+              You haven&apos;t submitted a project yet
+            </p>
+            <p className="text-sm text-slate-600">
+              Use <span className="font-medium">Submit Project</span> at the top of this page to enter yours in this event.
+            </p>
+          </div>
         </CardContent>
       </Card>
     );

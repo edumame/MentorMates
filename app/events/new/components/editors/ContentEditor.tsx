@@ -52,6 +52,7 @@ export function ContentEditor({ event, update }: ContentEditorProps) {
           <textarea
             value={event.event_description}
             onChange={(e) => update({ event_description: e.target.value })}
+            aria-label="Event description"
             placeholder="Full event description (markdown supported)"
             rows={16}
             className="w-full resize-y rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-[#4B89EF] focus:ring-1 focus:ring-[#4B89EF]"

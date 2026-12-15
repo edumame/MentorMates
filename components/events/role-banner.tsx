@@ -10,7 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, Eye } from "lucide-react";
+import { ChevronDown, Eye, LogOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+export const CANCEL_REGISTRATION_LABEL = "Cancel registration";
 
 interface RoleBannerProps {
   actualRole: EventRole;
@@ -30,6 +33,9 @@ export function RoleBanner({
   eventRoleLabels,
 }: RoleBannerProps) {
   const accessibleRoles = getAccessibleRoles(actualRole);
+  // Both role menus are non-modal (modal={false}) because their cancel item
+  // opens a confirmation dialog: a modal menu closing underneath a dialog
+  // that is opening can leave the page non-interactive.
   const canSwitchRoles = accessibleRoles.length > 1;
   // Organizers manage the event; leaving is not a participant-style
   // "cancel registration" (EVT-ORG-001). The database also refuses to remove
@@ -38,6 +44,22 @@ export function RoleBanner({
     Boolean(onCancelRegistration) &&
     actualRole !== EventRole.Organizer &&
     actualRole !== EventRole.Admin;
+
+  // "Cancel registration" is rare and destructive, so it must not be the
+  // loudest control in the banner. Viewers with a role menu get it as the
+  // menu's last (destructive) item; viewers without one get a quiet button.
+  const cancelRegistrationMenuItem = canCancelRegistration ? (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onSelect={onCancelRegistration}
+        className="cursor-pointer gap-2 text-[#d92d20] focus:bg-red-50 focus:text-[#d92d20]"
+      >
+        <LogOut className="h-4 w-4" />
+        <span>{CANCEL_REGISTRATION_LABEL}</span>
+      </DropdownMenuItem>
+    </>
+  ) : null;
 
   const getRoleText = () => {
     const roleLabel = getRoleLabel(activeRole, eventRoleLabels);
@@ -75,7 +97,7 @@ export function RoleBanner({
               {getRoleText()}
             </p>
             {canSwitchRoles && (
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger className="flex items-center gap-1 text-[#4c4c4c] hover:text-black transition-colors">
                   <span className="font-medium tracking-[-0.06em] leading-[1.4] underline text-black/[0.6]">
                     View as {getRoleLabel(activeRole, eventRoleLabels)}
@@ -116,6 +138,7 @@ export function RoleBanner({
                   <div className="px-2 py-1.5 text-xs text-[#aaa]">
                     Switch between role views based on your permission
                   </div>
+                  {cancelRegistrationMenuItem}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -124,7 +147,7 @@ export function RoleBanner({
           {/* Mobile: Entire text as dropdown */}
           <div className="sm:hidden flex-1 min-w-0">
             {canSwitchRoles ? (
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger className="flex items-center gap-1.5 w-full min-w-0 text-left text-[#4c4c4c] hover:text-black transition-colors">
                   <span className="text-sm font-medium tracking-[-0.06em] leading-[1.4] min-w-0 flex-1">
                     {getRoleText()}
@@ -165,6 +188,7 @@ export function RoleBanner({
                   <div className="px-2 py-1.5 text-xs text-muted-foreground">
                     Switch between role views
                   </div>
+                  {cancelRegistrationMenuItem}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
@@ -175,13 +199,16 @@ export function RoleBanner({
           </div>
         </div>
 
-        {canCancelRegistration && (
-          <button
+        {canCancelRegistration && !canSwitchRoles && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             onClick={onCancelRegistration}
-            className="text-[#d92d20] text-sm sm:text-base font-medium leading-[1.5] underline hover:no-underline whitespace-nowrap flex-shrink-0 self-end sm:self-auto"
+            className="h-8 px-2 text-sm font-normal text-[#4c4c4c] hover:text-black whitespace-nowrap flex-shrink-0 self-end sm:self-auto"
           >
-            Cancel registration
-          </button>
+            {CANCEL_REGISTRATION_LABEL}
+          </Button>
         )}
       </div>
     </div>

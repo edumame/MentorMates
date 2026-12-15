@@ -92,3 +92,30 @@ export function getProjectTeamMemberCount(
 export function formatTeamMemberCount(count: number): string {
   return `${count} ${count === 1 ? "member" : "members"}`;
 }
+
+export interface ProjectViewerIdentity {
+  id?: string | null;
+  email?: string | null;
+}
+
+/**
+ * Whether the signed-in viewer is the project's lead or a teammate. Shared by
+ * both project-detail routes to hide "give feedback" on one's own project.
+ * - Authenticated payloads that carry team emails match on the viewer's email.
+ * - Email-free (public) payloads match on the roster's profile ids, so a
+ *   member without a profile is not recognised there; the feedback API
+ *   rejects self-feedback regardless.
+ * Signed-out viewers are never members.
+ */
+export function isViewerOnProjectTeam(
+  project: TeamProject,
+  viewer: ProjectViewerIdentity | null | undefined
+): boolean {
+  if (!viewer) return false;
+  const email = normalizeEmail(viewer.email);
+  if (email && projectTeamEmails(project).includes(email)) return true;
+  const id = viewer.id?.trim();
+  return Boolean(
+    id && (project.team_members ?? []).some((member) => member.id === id)
+  );
+}

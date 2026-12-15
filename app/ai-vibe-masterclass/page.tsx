@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "AI Vibe Coding Masterclass | MentorMates",
+  title: "AI Vibe Coding Masterclass",
   description:
     "A 3-week, high-impact masterclass blending AI, code, and entrepreneurial energy. Only 12 seats. $2,500.",
 };
