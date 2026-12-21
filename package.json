@@ -73,7 +73,7 @@
     "jsonl-parse-stringify": "^1.0.3",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.544.0",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.12.3",
     "next": "^16.4.5",
     "nodemailer": "^10.1.4",
     "openai": "^4.104.0",
